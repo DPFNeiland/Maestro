@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/Projeto Integrado IV.iml" filepath="$PROJECT_DIR$/.idea/Projeto Integrado IV.iml" />
+      <module fileurl="file://$PROJECT_DIR$/qsoft-ai-governance.iml" filepath="$PROJECT_DIR$/qsoft-ai-governance.iml" />
     </modules>
   </component>
 </project>
