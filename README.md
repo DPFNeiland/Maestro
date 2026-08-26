@@ -1,2 +1,235 @@
-# Projeto Integrado IV
+# Plataforma de Governança, Maturidade e Valor em IA
+
+Projeto Integrado IV desenvolvido pela equipe **Ananditos**, da ESPM, em parceria com a **QSOFT**.
+
+A solução tem como objetivo ajudar empresas a compreender como a Inteligência Artificial é utilizada por seus colaboradores, quanto esse uso custa, quais resultados gera e quais riscos precisam ser tratados. A plataforma transforma dados dispersos de consumo de IA em indicadores, análises, previsões e recomendações para apoiar decisões de gestores e colaboradores.
+
+> **Status atual (26/08/2026):** Sprint 0 - planejamento do MVP, levantamento de requisitos, diagnóstico estratégico, definição de indicadores, arquitetura inicial e configuração do repositório.
+
+## Problema
+
+Empresas adotam ferramentas de IA com rapidez, mas frequentemente não possuem uma visão consolidada sobre:
+
+- custos e consumo de tokens;
+- produtividade e retorno sobre o investimento;
+- diferenças de adoção entre áreas, cargos e colaboradores;
+- maturidade organizacional no uso de IA;
+- exposição de informações corporativas em ferramentas abertas;
+- necessidade de capacitação e boas práticas;
+- critérios confiáveis e padronizados para tomada de decisão.
+
+Esse cenário favorece a chamada **Shadow AI**: o uso de ferramentas de IA sem visibilidade, governança ou orientação suficiente por parte da organização.
+
+## Proposta de valor
+
+A plataforma centraliza dados de utilização de IA e os converte em informações acionáveis. A proposta não é apenas medir volume de uso, mas relacionar IA a valor de negócio, eficiência, custo, segurança e desenvolvimento das pessoas.
+
+O produto será projetado para atender diferentes empresas e departamentos, com isolamento de dados por organização e indicadores comparáveis dentro do contexto de cada área ou faixa de cargo.
+
+## Escopo do MVP
+
+### Gestão de organizações e acesso
+
+- cadastro e administração de empresas;
+- cadastro de usuários e perfis de acesso;
+- autenticação com JWT;
+- autorização baseada em papéis (RBAC);
+- isolamento dos dados entre empresas;
+- bloqueio e tratamento de tentativas inválidas de acesso.
+
+### Ingestão e governança de dados
+
+- importação recorrente dos 17 arquivos CSV previstos no projeto;
+- validação de formato, estrutura e qualidade dos dados;
+- processamento idempotente, evitando duplicidades;
+- rastreabilidade e auditoria das importações;
+- registro de erros e rejeições para correção;
+- preparação dos dados para análises estatísticas e modelos preditivos.
+
+### Gateway de Inteligência Artificial
+
+- integração funcional com um provedor real de IA;
+- arquitetura baseada em adaptadores, preparada para novos provedores;
+- registro apenas de metadados, métricas e classificações de risco;
+- identificação de possíveis dados sensíveis antes do envio;
+- alerta educativo com explicação do risco e solicitação de correção do prompt;
+- acompanhamento de tokens, modelo utilizado, custo, contexto organizacional e resultado da requisição.
+
+### Dashboards e indicadores
+
+- visão organizacional para diretores;
+- visão da área e da equipe para gestores;
+- visão individual para colaboradores;
+- indicadores de adoção, custo, segurança e produtividade;
+- acompanhamento de consumo e distribuição de tokens;
+- indicadores de FinOps;
+- ROI inicial voltado a equipes de software;
+- evolução histórica por empresa, departamento, equipe e colaborador.
+
+### AI Maturity Score
+
+- modelo padrão de maturidade definido pela QSOFT;
+- pesos, metas e faixas configuráveis por empresa;
+- construção dos indicadores com apoio de análise exploratória e técnicas multivariadas;
+- comparação contextual por área, função ou faixa de cargo;
+- interpretação dos resultados para apoio à decisão.
+
+### AI Credits e engajamento
+
+- pontos virtuais de reconhecimento por boas práticas;
+- níveis, missões e histórico de evolução;
+- recomendações de capacitação e melhoria;
+- ranking completo acessível somente ao gestor;
+- participantes do Top 3 informados apenas sobre a própria posição;
+- uso do ranking como indicador complementar, nunca como único critério para decisões sobre pessoas;
+- AI Credits sem bloqueio ou restrição de acesso à IA.
+
+### Inteligência analítica e apoio à decisão
+
+- análise exploratória dos dados;
+- construção e validação de modelos preditivos;
+- previsão de uso, desempenho ou consumo de IA;
+- recomendações inteligentes integradas à plataforma;
+- modelagem matemática para otimização de recursos;
+- simulação de cenários *what-if*;
+- alertas e sugestões de ação para gestores e colaboradores.
+
+## Perfis de usuário
+
+| Perfil | Principais capacidades |
+| --- | --- |
+| Diretor | Visualizar empresas, departamentos, indicadores globais, custos, ROI, maturidade, riscos e distribuição de tokens. |
+| Gestor | Acompanhar sua área, equipe, metas, recomendações, ranking completo e oportunidades de capacitação. |
+| Colaborador | Consultar o próprio consumo, evolução, AI Credits, alertas, recomendações e posição quando estiver no Top 3. |
+
+## Arquitetura planejada
+
+O projeto adotará inicialmente um **monolito modular**, documentado por diagramas C4 e Architecture Decision Records (ADRs). A arquitetura deverá manter responsabilidades bem separadas e permitir a evolução posterior de integrações e serviços.
+
+```mermaid
+flowchart TD
+    A["Diretor, gestor e colaborador"] --> B["Aplicação web responsiva"]
+    B --> C["Monolito modular"]
+    C --> D[("Banco de dados")]
+    C --> E["Gateway de IA"]
+    E --> F["Um provedor real"]
+```
+
+Os módulos previstos incluem identidade e acesso, empresas, ingestão de dados, gateway de IA, métricas, dashboards, maturidade, gamificação, modelos preditivos, otimização e recomendações.
+
+> A stack tecnológica e os comandos definitivos de execução serão registrados após a conclusão do setup do ambiente e da estrutura base da aplicação.
+
+## Entregáveis do semestre
+
+O projeto integra os componentes curriculares do semestre em uma única solução:
+
+| Área | Entregas previstas |
+| --- | --- |
+| Projeto Integrado IV | Product Vision, hipótese de inovação, backlog, planejamento ágil, MVP integrado, Sprint Reviews, pitch e validação final com a QSOFT. |
+| Modelagem e Construção de Software | Documento de visão, requisitos, arquitetura C4, ADRs, monolito modular, TDD, CI/CD, integração final e documentação técnica. |
+| Programação Back End | Estrutura da aplicação, APIs, banco de dados, regras de negócio, interface responsiva e integração frontend-backend. |
+| Qualidade de Software | Master Test Plan, testes automatizados, métricas de qualidade, processos baseados em CMMI, auditorias PPQA e relatório de melhoria contínua. |
+| Estatística Multivariada | Definição de indicadores, preparação dos dados, EDA, técnicas multivariadas, indicador composto e AI Maturity Score. |
+| Machine Learning | Preparação dos dados, engenharia de atributos, treinamento, tuning, validação, API de inferência e recomendações. |
+| Análise Preditiva | Definição do alvo, construção da base histórica, modelos preditivos, métricas de erro, integração aos dashboards e alertas. |
+| Pesquisa Operacional | Função objetivo, restrições, análise multicritério, solver, simulações *what-if* e recomendações de otimização. |
+| Marketing Estratégico | Diagnóstico de mercado, benchmarking, SWOT, segmentação, proposta de valor, Business Model Canvas, 7 Ps, lançamento e apresentação executiva. |
+
+## Roadmap
+
+| Etapa | Principais itens do Jira | Situação em 26/08/2026 |
+| --- | --- | --- |
+| Direcionamento e Sprint 0 | PUI-20, PUI-26, PUI-32, PUI-39; SUI-7, SUI-48, SUI-50, SUI-94 e SUI-95 | Em andamento |
+| Arquitetura e estrutura base | SUI-49 a SUI-53; SUI-75 a SUI-80 | Planejado |
+| Dados, indicadores e inteligência | SUI-11 a SUI-26; SUI-66 a SUI-74; SUI-84 a SUI-92; SUI-105 a SUI-113 | Planejado |
+| Qualidade e integração | SUI-54 a SUI-65; SUI-81 a SUI-83; SUI-96 a SUI-98 | Planejado |
+| Demonstração e validação final | SUI-99 a SUI-101 | Planejado |
+
+O Jira é a fonte oficial para responsáveis, critérios de aceite, Definition of Done e andamento das entregas.
+
+## Processo de desenvolvimento
+
+Cada tarefa deve ser desenvolvida em uma branch própria e integrada por Pull Request:
+
+```text
+Desenvolvimento -> Pull Request -> Code Review -> Testes -> Homologação -> Merge
+```
+
+Convenção de branches:
+
+```text
+feature/SUI-000-descricao-curta
+fix/SUI-000-descricao-curta
+test/SUI-000-descricao-curta
+docs/SUI-000-descricao-curta
+```
+
+Regras principais:
+
+- a branch `main` deve permanecer estável;
+- não são permitidos commits diretos na `main`;
+- todo merge exige Pull Request e aprovação de outro integrante;
+- testes e critérios de aceite devem ser verificados antes do merge;
+- alterações devem estar vinculadas à respectiva issue do Jira;
+- o histórico deve utilizar mensagens de commit claras e padronizadas.
+
+Exemplos de commits:
+
+```text
+feat(auth): implementar autenticação JWT
+test(usuario): adicionar testes de RBAC
+fix(ingestao): impedir duplicidade no processamento
+docs(arquitetura): registrar decisão do gateway de IA
+```
+
+## Execução local
+
+O ambiente de desenvolvimento está sendo definido nas tasks de setup da Sprint 0. Esta seção será atualizada com:
+
+- pré-requisitos e versões das tecnologias;
+- variáveis de ambiente necessárias;
+- configuração do banco de dados;
+- comandos de inicialização do backend e frontend;
+- execução dos testes automatizados;
+- execução local por Docker, quando disponível.
+
+Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas um `.env.example` sem valores sensíveis.
+
+## Segurança e privacidade
+
+O MVP seguirá os seguintes princípios:
+
+- minimização da coleta de dados;
+- armazenamento de metadados e métricas, sem persistência integral de prompts e respostas;
+- isolamento de dados entre empresas;
+- autenticação e autorização para acesso aos dashboards;
+- visibilidade restrita de dados individuais e rankings;
+- detecção educativa de possíveis informações sensíveis;
+- registros de auditoria para operações críticas;
+- uso responsável dos indicadores, sem transformar a IA no único critério de avaliação de pessoas.
+
+## Fora do escopo do MVP
+
+- integração funcional simultânea com múltiplos provedores de IA;
+- integrações corporativas em tempo real com todas as ferramentas utilizadas pelos clientes;
+- armazenamento ou análise integral de prompts e respostas;
+- bloqueios punitivos baseados em AI Credits ou desempenho;
+- benchmark público entre empresas concorrentes;
+- aplicativo móvel;
+- plataforma completa de cursos ou LMS;
+- ROI genérico e validado para todos os setores econômicos;
+- funcionalidades de Green AI.
+
+## Equipe
+
+| Integrante | Responsabilidades no projeto |
+| --- | --- |
+| Kayla Santos Abreu | Product Owner e Analista de Dados |
+| Rodrigo Naohan Rodrigues Neiland | Scrum Master e Tech Lead |
+| Betina Volpi Nazário | UX/UI |
+| Ícaro Dias Marculino | Implementador e Tester |
+
+## Contexto acadêmico
+
+Este repositório faz parte do Projeto Integrado IV do curso de Ciência de Dados e Negócios da ESPM. A solução é desenvolvida como projeto acadêmico em parceria com a QSOFT, reunindo conhecimentos de produto, marketing, engenharia de software, qualidade, estatística, Machine Learning, análise preditiva e pesquisa operacional.
 
