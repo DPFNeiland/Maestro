@@ -22,9 +22,9 @@ flowchart TB
     subgraph plataforma["Limite do sistema — Plataforma de Governança de IA"]
         direction TB
 
-        frontend["Aplicação Web<br/>Tecnologia a definir"]
+        frontend["Aplicação Web<br/>React"]
 
-        subgraph backend["Limite interno — API Spring Boot / Monólito Modular"]
+        subgraph backend["Limite interno — API Java 25 + Spring Boot 4.1.1 / Monólito Modular"]
             direction TB
 
             identidade["Identidade e Acesso<br/>JWT, RBAC, usuários e perfis"]
@@ -145,6 +145,8 @@ As dependências representam a proposta inicial do MVP e devem ser confirmadas n
 - [ADR-004 — Python para ETL e Analytics](../adr/ADR-004-python-etl-analytics.md)
 - [ADR-006 — Integração com provedores de IA](../adr/ADR-006-integracao-provedores-ia.md)
 - [ADR-007 — Privacidade dos dados de IA](../adr/ADR-007-privacidade-dados-ia.md)
+
+Os ADRs serão atualizados na task específica de decisões arquiteturais. Para este desenho do MVP, estão confirmados React, Java 25 com Spring Boot 4.1.1 e PostgreSQL.
 
 ## Histórico de revisão
 
