@@ -140,7 +140,7 @@ flowchart TD
 
 Os módulos previstos incluem identidade e acesso, empresas, ingestão de dados, gateway de IA, métricas, dashboards, maturidade, gamificação, modelos preditivos, otimização e recomendações.
 
-> A stack tecnológica e os comandos definitivos de execução serão registrados após a conclusão do setup do ambiente e da estrutura base da aplicação.
+> Stack atual do backend: Java 25, Spring Boot 4.1.1, Spring Modulith 2.1.1 e Maven 3.9.12 por meio do Maven Wrapper.
 
 ## Entregáveis do semestre
 
@@ -207,14 +207,70 @@ docs(arquitetura): registrar decisão do gateway de IA
 
 ## Execução local
 
-O ambiente de desenvolvimento está sendo definido nas tasks de setup da Sprint 0. Esta seção será atualizada com:
+### Pré-requisitos
 
-- pré-requisitos e versões das tecnologias;
-- variáveis de ambiente necessárias;
-- configuração do banco de dados;
-- comandos de inicialização do backend e frontend;
-- execução dos testes automatizados;
-- execução local por Docker, quando disponível.
+- JDK 25 instalado e disponível no `PATH` ou configurado em `JAVA_HOME`.
+- Acesso à internet na primeira execução para baixar o Maven 3.9.12 e as dependências.
+- Não é necessário instalar Maven globalmente: utilize o wrapper versionado no repositório.
+
+Confirme a versão do Java:
+
+```powershell
+java -version
+```
+
+O resultado deve indicar a versão 25. O build é interrompido quando executado com outra versão principal do Java.
+
+### Build e testes do backend
+
+No Windows, execute a partir da raiz do repositório:
+
+```powershell
+cd backend
+.\mvnw.cmd --version
+.\mvnw.cmd clean verify
+```
+
+No Linux ou macOS:
+
+```bash
+cd backend
+chmod +x mvnw
+./mvnw --version
+./mvnw clean verify
+```
+
+O comando `clean verify` remove resultados anteriores, resolve as dependências, compila a aplicação, executa os testes e gera o JAR executável em `backend/target/qsoft-ai-governance.jar`.
+
+Para executar somente os testes:
+
+```powershell
+.\mvnw.cmd test
+```
+
+### Inicialização da aplicação
+
+No Windows:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+No Linux ou macOS:
+
+```bash
+./mvnw spring-boot:run
+```
+
+Após a mensagem `Started QsoftAiGovernanceApplication`, consulte o endpoint de saúde em [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health). Encerre a aplicação com `Ctrl+C`.
+
+Também é possível executar o JAR gerado:
+
+```powershell
+java -jar target/qsoft-ai-governance.jar
+```
+
+O perfil inicial utiliza H2 em memória e não exige credenciais ou configuração externa de banco. A configuração do PostgreSQL será realizada na task específica de persistência.
 
 Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas um `.env.example` sem valores sensíveis.
 
