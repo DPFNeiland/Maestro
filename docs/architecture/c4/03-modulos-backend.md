@@ -143,10 +143,13 @@ As dependências representam a proposta inicial do MVP e devem ser confirmadas n
 - [ADR-002 — Spring Boot no backend](../adr/ADR-002-spring-boot-backend.md)
 - [ADR-003 — PostgreSQL](../adr/ADR-003-postgresql.md)
 - [ADR-004 — Python para ETL e Analytics](../adr/ADR-004-python-etl-analytics.md)
+- [ADR-005 — Autenticação JWT e RBAC](../adr/ADR-005-autenticacao-jwt-rbac.md)
 - [ADR-006 — Integração com provedores de IA](../adr/ADR-006-integracao-provedores-ia.md)
 - [ADR-007 — Privacidade dos dados de IA](../adr/ADR-007-privacidade-dados-ia.md)
+- [ADR-008 — Comunicação REST/JSON sobre HTTPS](../adr/ADR-008-comunicacao-api-rest.md)
+- [ADR-009 — React na Aplicação Web](../adr/ADR-009-react-frontend.md)
 
-Os ADRs serão atualizados na task específica de decisões arquiteturais. Para este desenho do MVP, estão confirmados React, Java 25 com Spring Boot 4.1.1 e PostgreSQL.
+O [índice de ADRs](../adr/README.md) mantém a matriz completa entre as decisões aceitas e os elementos destes diagramas.
 
 ## Histórico de revisão
 

@@ -102,7 +102,7 @@ flowchart TB
 - **Banco de dados do MVP:** PostgreSQL.
 - **ETL e Analytics:** Python e Pandas, com Scikit-learn quando aplicável.
 
-Os ADRs serão reconciliados com essas decisões na task específica de revisão das decisões arquiteturais. Essa atualização futura não bloqueia a entrega dos diagramas C4.
+Essas tecnologias e seus impactos estão documentados nos ADRs relacionados abaixo. O [índice de ADRs](../adr/README.md) mantém a matriz completa de decisões do MVP.
 
 ## Decisões arquiteturais relacionadas
 
@@ -112,6 +112,9 @@ Os ADRs serão reconciliados com essas decisões na task específica de revisão
 - [ADR-004 — Python para ETL e Analytics](../adr/ADR-004-python-etl-analytics.md)
 - [ADR-005 — Autenticação JWT e RBAC](../adr/ADR-005-autenticacao-jwt-rbac.md)
 - [ADR-006 — Integração com provedores de IA](../adr/ADR-006-integracao-provedores-ia.md)
+- [ADR-007 — Privacidade e minimização dos dados de IA](../adr/ADR-007-privacidade-dados-ia.md)
+- [ADR-008 — Comunicação REST/JSON sobre HTTPS](../adr/ADR-008-comunicacao-api-rest.md)
+- [ADR-009 — React na Aplicação Web](../adr/ADR-009-react-frontend.md)
 
 ## Histórico de revisão
 
