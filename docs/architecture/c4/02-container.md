@@ -1,6 +1,6 @@
 # Diagrama de Containers — C4 Nível 2
 
-> **Versão:** 1.0<br>
+> **Versão:** 1.1<br>
 > **Atualizado em:** 31/08/2026<br>
 > **Status:** Pronto para revisão da equipe<br>
 > **Fonte editável:** este arquivo Markdown<br>
@@ -24,7 +24,7 @@ flowchart TB
     subgraph plataforma["Limite do sistema — Plataforma de Governança de IA"]
         direction LR
         frontend["Aplicação Web<br/><b>React</b><br/>Interface responsiva e dashboards"]
-        backend["API de Negócio<br/><b>Java 25 + Spring Boot 4.1.1</b><br/>Monólito modular e Gateway de IA"]
+        backend["API de Negócio<br/><b>Java 25 + Spring Boot 4.1.1</b><br/>Spring Modulith 2.1.1 — camadas por módulo"]
         analytics["Pipeline de ETL e Analytics<br/><b>Python + Pandas</b><br/>Processamento em lote"]
         banco[("Banco de Dados<br/><b>PostgreSQL</b><br/>Dados, métricas e auditoria")]
 
@@ -69,7 +69,7 @@ flowchart TB
 | Container | Responsabilidades principais | Tecnologias |
 | --- | --- | --- |
 | Aplicação Web | Autenticação, dashboards, consultas, alertas, recomendações e interação do usuário com o Gateway de IA. | React. |
-| API de Negócio | API REST, regras de negócio, JWT/RBAC, isolamento por empresa, auditoria, persistência transacional e integração com IA. | Java 25, Spring Boot 4.1.1, Spring Web, Spring Security, Spring Data JPA e Bean Validation. |
+| API de Negócio | API REST, regras de negócio, JWT/RBAC, isolamento por empresa, auditoria, persistência transacional e integração com IA. | Java 25, Spring Boot 4.1.1, Spring Modulith 2.1.1, Spring Web, Spring Security, Spring Data JPA e Bean Validation. |
 | Pipeline de ETL e Analytics | Leitura dos CSVs, validação, limpeza, padronização, cálculo de métricas e publicação de resultados analíticos. | Python, Pandas e Scikit-learn quando aplicável. |
 | Banco de Dados | Dados organizacionais, usuários, auditoria, metadados de IA, custos, métricas, maturidade e resultados analíticos. | PostgreSQL. |
 
@@ -91,6 +91,7 @@ flowchart TB
 - O pipeline Python executa em lote e permanece separado da API Spring Boot, conforme o ADR-004.
 - A troca de dados entre o pipeline e a API ocorre por dados publicados no PostgreSQL; não há chamada Python durante requisições HTTP comuns.
 - O Gateway de IA é um módulo interno da API e o único ponto autorizado de acesso ao provedor externo.
+- O Spring Modulith define e verifica os módulos de negócio; cada módulo organiza internamente suas camadas de apresentação, aplicação, domínio e infraestrutura.
 - O frontend não acessa diretamente o banco de dados nem o provedor de IA.
 - O PostgreSQL é compartilhado fisicamente, mas cada tabela deve possuir um módulo proprietário.
 - O limite interno do monólito é detalhado no [Diagrama dos Módulos do Backend](03-modulos-backend.md).
@@ -98,7 +99,7 @@ flowchart TB
 ## Tecnologias confirmadas para o MVP
 
 - **Frontend:** React.
-- **Backend:** Java 25 e Spring Boot 4.1.1, versão estável mais recente adotada pelo projeto.
+- **Backend:** Java 25, Spring Boot 4.1.1 e Spring Modulith 2.1.1.
 - **Banco de dados do MVP:** PostgreSQL.
 - **ETL e Analytics:** Python e Pandas, com Scikit-learn quando aplicável.
 
@@ -121,6 +122,7 @@ Essas tecnologias e seus impactos estão documentados nos ADRs relacionados abai
 | Data | Versão | Responsável | Revisor | Resultado |
 | --- | --- | --- | --- | --- |
 | 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Aguardando revisão |
+| 31/08/2026 | 1.1 | Equipe Ananditos | A definir | Incluídos Spring Modulith e camadas internas por módulo |
 
 ## Critérios atendidos
 
@@ -128,4 +130,5 @@ Essas tecnologias e seus impactos estão documentados nos ADRs relacionados abai
 - Limite da plataforma e sistemas externos representados.
 - Protocolos, integrações e relacionamentos nomeados.
 - Gateway de IA explicitado como módulo interno da API.
+- Spring Modulith e organização em camadas por módulo explicitados.
 - Fonte Mermaid renderizável e exportação SVG associada.
