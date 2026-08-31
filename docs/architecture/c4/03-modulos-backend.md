@@ -1,6 +1,6 @@
-    # Limites e Módulos do Backend — Complemento ao C4 Nível 2
+# Limites e Módulos do Backend — Complemento ao C4 Nível 2
 
-> **Versão:** 1.0<br>
+> **Versão:** 1.1<br>
 > **Atualizado em:** 31/08/2026<br>
 > **Status:** Pronto para revisão da equipe<br>
 > **Fonte editável:** este arquivo Markdown<br>
@@ -8,7 +8,7 @@
 
 ## Objetivo e escopo
 
-Este diagrama complementar apresenta os limites internos da **API Spring Boot**, adotada como monólito modular. Ele identifica os módulos de negócio, suas dependências permitidas e os elementos da plataforma que permanecem fora do monólito.
+Este diagrama complementar apresenta os limites internos da **API Spring Boot com Spring Modulith**, adotada como monólito modular. Ele identifica os módulos de negócio, suas camadas internas, dependências permitidas e os elementos da plataforma que permanecem fora do monólito.
 
 ## Diagrama
 
@@ -24,7 +24,7 @@ flowchart TB
 
         frontend["Aplicação Web<br/>React"]
 
-        subgraph backend["Limite interno — API Java 25 + Spring Boot 4.1.1 / Monólito Modular"]
+        subgraph backend["Limite interno — Java 25 + Spring Boot 4.1.1<br/>Spring Modulith 2.1.1 / Monólito Modular"]
             direction TB
 
             identidade["Identidade e Acesso<br/>JWT, RBAC, usuários e perfis"]
@@ -36,7 +36,7 @@ flowchart TB
             creditos["AI Credits<br/>Pontos, níveis, missões e ranking"]
             dashboards["Dashboards e Relatórios<br/>Consultas por perfil e recomendações"]
 
-            camadas["Padrão interno de cada módulo<br/>Apresentação → Aplicação → Domínio ← Infraestrutura"]
+            camadas["Camadas internas de cada módulo<br/>Apresentação → Aplicação → Domínio ← Infraestrutura<br/>Fronteiras verificadas no build"]
             persistencia["Persistência modular<br/>Repositórios privados e propriedade lógica das tabelas"]
         end
 
@@ -97,7 +97,7 @@ flowchart TB
 
 ## Camadas internas
 
-Cada módulo pode adotar suas próprias camadas sem expor detalhes internos aos demais:
+Cada módulo adotará suas próprias camadas sem expor detalhes internos aos demais. O Spring Modulith reconhece e verifica as fronteiras entre módulos; o ArchUnit complementa essa verificação impondo o fluxo permitido entre as camadas internas.
 
 | Camada | Responsabilidade |
 | --- | --- |
@@ -111,6 +111,9 @@ Cada módulo pode adotar suas próprias camadas sem expor detalhes internos aos 
 - Um módulo não acessa diretamente entidades ou repositórios internos de outro módulo.
 - A comunicação ocorre por serviços públicos, interfaces ou eventos internos.
 - Dependências circulares não são permitidas.
+- O build executa `ApplicationModules.verify()` para validar o grafo e o encapsulamento dos módulos.
+- Apresentação depende de Aplicação; Aplicação coordena o Domínio; Infraestrutura implementa portas definidas pelas camadas internas.
+- O Domínio não depende das camadas de Apresentação ou Infraestrutura.
 - Cada tabela possui um único módulo proprietário.
 - O banco é compartilhado fisicamente, mas a propriedade e a manutenção das tabelas são modulares.
 - O pipeline Python permanece fora do monólito e publica somente dados validados.
@@ -143,16 +146,20 @@ As dependências representam a proposta inicial do MVP e devem ser confirmadas n
 - [ADR-002 — Spring Boot no backend](../adr/ADR-002-spring-boot-backend.md)
 - [ADR-003 — PostgreSQL](../adr/ADR-003-postgresql.md)
 - [ADR-004 — Python para ETL e Analytics](../adr/ADR-004-python-etl-analytics.md)
+- [ADR-005 — Autenticação JWT e RBAC](../adr/ADR-005-autenticacao-jwt-rbac.md)
 - [ADR-006 — Integração com provedores de IA](../adr/ADR-006-integracao-provedores-ia.md)
 - [ADR-007 — Privacidade dos dados de IA](../adr/ADR-007-privacidade-dados-ia.md)
+- [ADR-008 — Comunicação REST/JSON sobre HTTPS](../adr/ADR-008-comunicacao-api-rest.md)
+- [ADR-009 — React na Aplicação Web](../adr/ADR-009-react-frontend.md)
 
-Os ADRs serão atualizados na task específica de decisões arquiteturais. Para este desenho do MVP, estão confirmados React, Java 25 com Spring Boot 4.1.1 e PostgreSQL.
+O [índice de ADRs](../adr/README.md) mantém a matriz completa entre as decisões aceitas e os elementos destes diagramas.
 
 ## Histórico de revisão
 
 | Data | Versão | Responsável | Revisor | Resultado |
 | --- | --- | --- | --- | --- |
 | 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Aguardando revisão |
+| 31/08/2026 | 1.1 | Equipe Ananditos | A definir | Adicionados Spring Modulith 2.1.1 e regras das camadas internas |
 
 ## Critérios atendidos
 
@@ -160,5 +167,6 @@ Os ADRs serão atualizados na task específica de decisões arquiteturais. Para 
 - Oito módulos de negócio e suas responsabilidades identificados.
 - Gateway de IA explicitamente representado.
 - Dependências permitidas, camadas e regras de isolamento documentadas.
+- Spring Modulith definido para verificar fronteiras e ciclos entre módulos.
 - Banco físico compartilhado e propriedade lógica modular diferenciados.
 - Fonte Mermaid renderizável e exportação SVG associada.
