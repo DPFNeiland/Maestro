@@ -1,9 +1,14 @@
 # ADR-005 — Autenticação com JWT e autorização baseada em papéis
 
-* **Status:** Proposto
-* **Data:** 26/08/2026
-* **Responsáveis:** Rodrigo Neiland
-* **Decisão relacionada:** Segurança e controle de acesso
+| Campo | Valor |
+| --- | --- |
+| Status | Aceito |
+| Data da decisão | 26/08/2026 |
+| Última atualização | 31/08/2026 |
+| Responsáveis | Rodrigo Neiland e Equipe Ananditos |
+| Escopo | Autenticação e autorização da Aplicação Web e da API |
+| Substitui | Não se aplica |
+| Substituído por | Não se aplica |
 
 ## Contexto
 
@@ -14,7 +19,15 @@ A plataforma possuirá diferentes perfis de usuário, com limites distintos de v
 * o diretor ou administrador visualiza informações corporativas;
 * informações de uma empresa não podem ser acessadas por outra.
 
-A aplicação terá um frontend separado consumindo uma API REST. Portanto, será necessário autenticar cada requisição e aplicar autorização tanto pelo perfil quanto pelo escopo organizacional.
+A aplicação terá um frontend React separado consumindo uma API REST. Portanto, será necessário autenticar cada requisição e aplicar autorização tanto pelo perfil quanto pelo escopo organizacional.
+
+## Direcionadores da decisão
+
+* Perfis com diferentes níveis de visualização e administração.
+* Isolamento obrigatório dos dados entre empresas, áreas e pessoas.
+* Frontend React separado da API Spring Boot.
+* API sem necessidade de sessão de servidor no primeiro MVP.
+* Auditoria de autenticação, acesso negado e operações críticas.
 
 ## Decisão
 
@@ -58,7 +71,15 @@ Não escolhida porque é mais adequada à comunicação entre sistemas do que ao
 
 Não escolhida porque o usuário poderia chamar diretamente os endpoints da API.
 
-## Consequências positivas
+## Justificativa técnica e de negócio
+
+Spring Security e JWT integram-se à stack do backend e permitem autenticar cada requisição REST sem manter sessão no servidor. RBAC oferece uma base simples para os perfis do MVP, complementada por validações de empresa, departamento e propriedade.
+
+Para o negócio, a decisão protege informações corporativas e individuais e materializa as diferentes visões de colaborador, gestor e diretor sem confiar em controles apenas visuais.
+
+## Consequências
+
+### Positivas
 
 * API sem estado de sessão;
 * integração simples com frontend;
@@ -66,13 +87,31 @@ Não escolhida porque o usuário poderia chamar diretamente os endpoints da API.
 * papéis e escopos claramente definidos;
 * facilidade de testar endpoints protegidos.
 
-## Consequências negativas
+### Negativas e trade-offs
 
 * tokens válidos são difíceis de revogar imediatamente;
 * tokens com duração excessiva aumentam o risco;
 * configurações incorretas podem expor endpoints;
 * todas as consultas ainda precisam aplicar o isolamento por empresa;
 * armazenamento inseguro no frontend pode permitir roubo do token.
+
+## Riscos e mitigações
+
+| Risco | Impacto | Mitigação |
+| --- | --- | --- |
+| Token roubado permanecer válido até expirar | Alto | Utilizar expiração curta, transporte HTTPS e estratégia de revogação/renovação quando necessária. |
+| Endpoint protegido somente no frontend | Alto | Exigir autorização no backend e manter política de negação por padrão. |
+| Consulta sem filtro expor outra empresa | Alto | Aplicar escopo organizacional em todos os casos de uso e testes de isolamento. |
+| Segredo de assinatura exposto | Alto | Manter segredo fora do Git e utilizar configuração segura por ambiente. |
+| Excesso de informação no JWT | Médio | Incluir apenas identificadores, papéis e datas mínimos. |
+
+## Relação com a arquitetura C4
+
+| Diagrama | Elementos ou relacionamentos afetados |
+| --- | --- |
+| [Contexto — C4 Nível 1](../c4/01-contexto.md) | Sustenta as permissões distintas de colaborador, gestor e diretor/administrador. |
+| [Containers — C4 Nível 2](../c4/02-container.md) | Define JWT na relação REST/JSON entre Aplicação Web React e API Spring Boot. |
+| [Módulos do backend](../c4/03-modulos-backend.md) | Define as responsabilidades do módulo Identidade e Acesso e sua consulta pelo Gateway de IA. |
 
 ## Critérios de conformidade
 
@@ -84,3 +123,10 @@ Não escolhida porque o usuário poderia chamar diretamente os endpoints da API.
 * Gestores não poderão consultar departamentos não autorizados.
 * Colaboradores somente poderão consultar os próprios dados.
 * Tentativas de acesso negado deverão ser registradas para auditoria.
+
+## Histórico de revisão
+
+| Data | Versão | Autor da alteração | Revisor | Resultado |
+| --- | --- | --- | --- | --- |
+| 26/08/2026 | 0.1 | Rodrigo Neiland | Não registrado | Registro inicial |
+| 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Documento padronizado e frontend React explicitado |
