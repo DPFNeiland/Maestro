@@ -23,8 +23,8 @@ flowchart TB
 
     subgraph plataforma["Limite do sistema — Plataforma de Governança de IA"]
         direction LR
-        frontend["Aplicação Web<br/><b>Tecnologia a definir</b><br/>Interface responsiva e dashboards"]
-        backend["API de Negócio<br/><b>Java 25 + Spring Boot</b><br/>Monólito modular e Gateway de IA"]
+        frontend["Aplicação Web<br/><b>React</b><br/>Interface responsiva e dashboards"]
+        backend["API de Negócio<br/><b>Java 25 + Spring Boot 4.1.1</b><br/>Monólito modular e Gateway de IA"]
         analytics["Pipeline de ETL e Analytics<br/><b>Python + Pandas</b><br/>Processamento em lote"]
         banco[("Banco de Dados<br/><b>PostgreSQL</b><br/>Dados, métricas e auditoria")]
 
@@ -68,8 +68,8 @@ flowchart TB
 
 | Container | Responsabilidades principais | Tecnologias |
 | --- | --- | --- |
-| Aplicação Web | Autenticação, dashboards, consultas, alertas, recomendações e interação do usuário com o Gateway de IA. | Tecnologia do frontend ainda a definir formalmente. |
-| API de Negócio | API REST, regras de negócio, JWT/RBAC, isolamento por empresa, auditoria, persistência transacional e integração com IA. | Java 25, Spring Boot, Spring Web, Spring Security, Spring Data JPA e Bean Validation. |
+| Aplicação Web | Autenticação, dashboards, consultas, alertas, recomendações e interação do usuário com o Gateway de IA. | React. |
+| API de Negócio | API REST, regras de negócio, JWT/RBAC, isolamento por empresa, auditoria, persistência transacional e integração com IA. | Java 25, Spring Boot 4.1.1, Spring Web, Spring Security, Spring Data JPA e Bean Validation. |
 | Pipeline de ETL e Analytics | Leitura dos CSVs, validação, limpeza, padronização, cálculo de métricas e publicação de resultados analíticos. | Python, Pandas e Scikit-learn quando aplicável. |
 | Banco de Dados | Dados organizacionais, usuários, auditoria, metadados de IA, custos, métricas, maturidade e resultados analíticos. | PostgreSQL. |
 
@@ -95,13 +95,14 @@ flowchart TB
 - O PostgreSQL é compartilhado fisicamente, mas cada tabela deve possuir um módulo proprietário.
 - O limite interno do monólito é detalhado no [Diagrama dos Módulos do Backend](03-modulos-backend.md).
 
-## Pendências de decisão
+## Tecnologias confirmadas para o MVP
 
-- Definir e registrar a tecnologia da Aplicação Web.
-- Conciliar a versão do Spring Boot: o `pom.xml` registra 4.1.1, enquanto o ADR-002 ainda menciona Spring Boot 3.
-- Confirmar a substituição do H2 de desenvolvimento pelo PostgreSQL na configuração do MVP.
+- **Frontend:** React.
+- **Backend:** Java 25 e Spring Boot 4.1.1, versão estável mais recente adotada pelo projeto.
+- **Banco de dados do MVP:** PostgreSQL.
+- **ETL e Analytics:** Python e Pandas, com Scikit-learn quando aplicável.
 
-Essas pendências não alteram os limites apresentados, mas precisam ser resolvidas pela equipe antes de declarar as respectivas decisões tecnológicas como aceitas.
+Os ADRs serão reconciliados com essas decisões na task específica de revisão das decisões arquiteturais. Essa atualização futura não bloqueia a entrega dos diagramas C4.
 
 ## Decisões arquiteturais relacionadas
 
