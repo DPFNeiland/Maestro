@@ -32,6 +32,7 @@ O backend será implementado utilizando:
 
 * Java 25 LTS;
 * Spring Boot 4.1.1;
+* Spring Modulith 2.1.1;
 * Spring Web;
 * Spring Data JPA;
 * Spring Security;
@@ -39,7 +40,7 @@ O backend será implementado utilizando:
 * Maven para gerenciamento do projeto;
 * JUnit e Mockito para testes.
 
-O Spring Boot será responsável por:
+O conjunto Spring Boot e Spring Modulith será responsável por:
 
 * disponibilizar a API REST;
 * executar as regras de negócio;
@@ -48,9 +49,10 @@ O Spring Boot será responsável por:
 * persistir dados;
 * integrar-se ao provedor de IA;
 * fornecer dados para o frontend;
-* registrar eventos relevantes de auditoria.
+* registrar eventos relevantes de auditoria;
+* reconhecer os módulos de negócio e verificar suas fronteiras com Spring Modulith.
 
-As regras de negócio não deverão permanecer nos controllers. Os controllers serão responsáveis por receber requisições, validar o formato de entrada e devolver respostas HTTP.
+As regras de negócio não deverão permanecer nos controllers. Os controllers serão responsáveis por receber requisições, validar o formato de entrada e devolver respostas HTTP. Cada módulo de negócio terá camadas internas de apresentação, aplicação, domínio e infraestrutura.
 
 ## Alternativas consideradas
 
@@ -68,7 +70,7 @@ Ofereceria maior controle, mas aumentaria significativamente o volume de configu
 
 ## Justificativa técnica e de negócio
 
-Java 25 e Spring Boot 4.1.1 atendem às necessidades transacionais e de segurança da plataforma com componentes já integrados. A escolha reduz código de infraestrutura, facilita testes e mantém alinhamento com o conhecimento disponível na equipe.
+Java 25, Spring Boot 4.1.1 e Spring Modulith 2.1.1 atendem às necessidades transacionais, de segurança e de modularidade da plataforma com componentes integrados. A escolha reduz código de infraestrutura, facilita testes e mantém alinhamento com o conhecimento disponível na equipe.
 
 Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolidada para autenticação, auditoria, integração com IA e evolução dos módulos.
 
@@ -81,13 +83,15 @@ Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolida
 * integração com JPA, segurança e validação;
 * suporte a testes automatizados;
 * facilidade de documentação da API;
-* compatibilidade com a arquitetura modular escolhida.
+* compatibilidade com a arquitetura modular escolhida;
+* fronteiras modulares verificáveis durante o build.
 
 ### Negativas e trade-offs
 
 * maior consumo de memória que alternativas mais leves;
 * necessidade de compreender corretamente o ecossistema Spring;
 * risco de dependência excessiva do framework;
+* necessidade de manter alinhadas as versões do Spring Boot e do Spring Modulith;
 * configurações incorretas podem gerar problemas difíceis de diagnosticar;
 * atualizações futuras do Spring podem exigir alterações.
 
@@ -106,8 +110,8 @@ Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolida
 | Diagrama | Elementos ou relacionamentos afetados |
 | --- | --- |
 | [Contexto — C4 Nível 1](../c4/01-contexto.md) | Implementa internamente o sistema de interesse. |
-| [Containers — C4 Nível 2](../c4/02-container.md) | Define Java 25 e Spring Boot 4.1.1 para o container API de Negócio. |
-| [Módulos do backend](../c4/03-modulos-backend.md) | Fornece a base técnica do monólito e das camadas internas de cada módulo. |
+| [Containers — C4 Nível 2](../c4/02-container.md) | Define Java 25, Spring Boot 4.1.1 e Spring Modulith 2.1.1 para o container API de Negócio. |
+| [Módulos do backend](../c4/03-modulos-backend.md) | Fornece a base técnica do monólito modular e das camadas internas de cada módulo. |
 
 ## Critérios de conformidade
 
@@ -115,7 +119,8 @@ Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolida
 * Dependências deverão ser injetadas pelo Spring.
 * Entradas da API deverão ser representadas por DTOs.
 * Entidades JPA não deverão ser expostas diretamente nas respostas.
-* Versões do Java e do Spring deverão ser padronizadas no `pom.xml`, Docker e documentação.
+* O modelo modular deverá ser verificado automaticamente pelo Spring Modulith.
+* Versões do Java, Spring Boot e Spring Modulith deverão ser padronizadas no `pom.xml`, Docker e documentação.
 
 ## Histórico de revisão
 
@@ -123,3 +128,4 @@ Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolida
 | --- | --- | --- | --- | --- |
 | 26/08/2026 | 0.1 | Rodrigo Neiland | Não registrado | Registro inicial |
 | 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Atualizado para Spring Boot 4.1.1 e padronizado |
+| 31/08/2026 | 1.1 | Equipe Ananditos | A definir | Adicionado Spring Modulith 2.1.1 e alinhamento com as camadas internas |

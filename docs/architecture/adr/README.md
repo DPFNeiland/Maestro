@@ -52,8 +52,8 @@ Novos ADRs devem utilizar o arquivo [ADR-000-modelo.md](ADR-000-modelo.md). As s
 
 | ADR | Decisão | Status | Relação principal com C4 |
 | --- | --- | --- | --- |
-| [ADR-001](ADR-001-monolito-modular.md) | Monólito modular como estilo do backend | Aceito | Limite interno da API e módulos do backend |
-| [ADR-002](ADR-002-spring-boot-backend.md) | Java 25 e Spring Boot 4.1.1 no backend | Aceito | Container API de Negócio |
+| [ADR-001](ADR-001-monolito-modular.md) | Monólito modular com Spring Modulith e camadas internas | Aceito | Limite interno da API e módulos do backend |
+| [ADR-002](ADR-002-spring-boot-backend.md) | Java 25, Spring Boot 4.1.1 e Spring Modulith 2.1.1 | Aceito | Container API de Negócio |
 | [ADR-003](ADR-003-postgresql.md) | PostgreSQL como banco principal do MVP | Aceito | Container Banco de Dados |
 | [ADR-004](ADR-004-python-etl-analytics.md) | Python para ETL e Analytics em lote | Aceito | Container Pipeline de ETL e Analytics |
 | [ADR-005](ADR-005-autenticacao-jwt-rbac.md) | JWT, Spring Security e RBAC | Aceito | Relação Aplicação Web–API e módulo Identidade e Acesso |
@@ -92,4 +92,3 @@ Novos ADRs devem utilizar o arquivo [ADR-000-modelo.md](ADR-000-modelo.md). As s
 | Data | Versão | Responsável | Revisor | Resultado |
 | --- | --- | --- | --- | --- |
 | 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Aguardando revisão no Pull Request |
-
