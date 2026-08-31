@@ -26,7 +26,28 @@ A plataforma centraliza dados de utilização de IA e os converte em informaçõ
 
 O produto será projetado para atender diferentes empresas e departamentos, com isolamento de dados por organização e indicadores comparáveis dentro do contexto de cada área ou faixa de cargo.
 
-## Escopo do MVP
+## Escopo priorizado do MVP
+
+O recorte oficial do MVP está documentado em:
+
+- [Definição e Priorização do Escopo do MVP](docs/product/mvp-scope.md);
+- [Backlog Priorizado do MVP](docs/product/backlog-priorizado.md).
+
+O núcleo obrigatório prioriza:
+
+- organização, autenticação, RBAC e isolamento por empresa;
+- ingestão mensal dos 17 CSVs com qualidade, idempotência e rastreabilidade;
+- indicadores de adoção, consumo, FinOps, segurança, AI Literacy e produtividade, com comparação entre períodos;
+- ROI inicial para equipes de software e AI Maturity Score microssegmentado;
+- APIs e dashboards para diretor, gestor e colaborador;
+- testes, reconciliação dos indicadores e validação de pelo menos dois ciclos mensais end-to-end com PO e equipe;
+- registro e acompanhamento de ações de custo, risco e capacitação.
+
+Gateway com um provedor real, AI Credits básico e recomendações são os primeiros incrementos após o núcleo estar demonstrável. O gateway avaliará risco e custo em toda solicitação, apresentando alertas somente quando houver gatilho; bloqueio automático por orçamento não faz parte da regra provisória. Recursos preditivos, otimização, gamificação avançada, filtros adicionais e histórico privado opcional de conversas permanecem priorizados no backlog, sem bloquear a validação da hipótese principal.
+
+## Visão completa das capacidades do produto
+
+As capacidades abaixo representam a visão funcional completa e não significam que todas pertencem ao recorte essencial do primeiro MVP. A classificação oficial entre Must, Should, Could e Won't now está nos documentos de produto relacionados acima.
 
 ### Gestão de organizações e acesso
 
@@ -52,7 +73,9 @@ O produto será projetado para atender diferentes empresas e departamentos, com 
 - arquitetura baseada em adaptadores, preparada para novos provedores;
 - registro apenas de metadados, métricas e classificações de risco;
 - identificação de possíveis dados sensíveis antes do envio;
-- alerta educativo com explicação do risco e solicitação de correção do prompt;
+- avaliação de risco e custo antes de cada envio;
+- alerta educativo somente quando houver gatilho, com explicação do risco ou previsão de estouro do orçamento;
+- ausência de bloqueio automático por limite financeiro até decisão do PO e da governança;
 - acompanhamento de tokens, modelo utilizado, custo, contexto organizacional e resultado da requisição.
 
 ### Dashboards e indicadores
@@ -200,7 +223,7 @@ Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorad
 O MVP seguirá os seguintes princípios:
 
 - minimização da coleta de dados;
-- armazenamento de metadados e métricas, sem persistência integral de prompts e respostas;
+- no núcleo do MVP, armazenamento de metadados e métricas sem persistência integral de prompts e respostas;
 - isolamento de dados entre empresas;
 - autenticação e autorização para acesso aos dashboards;
 - visibilidade restrita de dados individuais e rankings;
@@ -208,11 +231,13 @@ O MVP seguirá os seguintes princípios:
 - registros de auditoria para operações críticas;
 - uso responsável dos indicadores, sem transformar a IA no único critério de avaliação de pessoas.
 
+Um histórico privado e opcional para reutilização de conversas pelo próprio colaborador permanece como ideia futura. Antes de implementá-lo, a equipe deverá revisar a ADR de dados sensíveis e definir consentimento, criptografia, retenção, exclusão, isolamento e aderência à LGPD.
+
 ## Fora do escopo do MVP
 
 - integração funcional simultânea com múltiplos provedores de IA;
 - integrações corporativas em tempo real com todas as ferramentas utilizadas pelos clientes;
-- armazenamento ou análise integral de prompts e respostas;
+- armazenamento obrigatório, irrestrito ou sem consentimento de prompts, respostas e conversas privadas;
 - bloqueios punitivos baseados em AI Credits ou desempenho;
 - benchmark público entre empresas concorrentes;
 - aplicativo móvel;
@@ -232,4 +257,3 @@ O MVP seguirá os seguintes princípios:
 ## Contexto acadêmico
 
 Este repositório faz parte do Projeto Integrado IV do curso de Ciência de Dados e Negócios da ESPM. A solução é desenvolvida como projeto acadêmico em parceria com a QSOFT, reunindo conhecimentos de produto, marketing, engenharia de software, qualidade, estatística, Machine Learning, análise preditiva e pesquisa operacional.
-
