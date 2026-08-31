@@ -1,9 +1,14 @@
 # ADR-002 — Spring Boot como tecnologia principal do backend
 
-* **Status:** Proposto
-* **Data:** 26/08/2026
-* **Responsáveis:** Rodrigo Neiland
-* **Decisão relacionada:** Tecnologia do backend
+| Campo | Valor |
+| --- | --- |
+| Status | Aceito |
+| Data da decisão | 26/08/2026 |
+| Última atualização | 31/08/2026 |
+| Responsáveis | Rodrigo Neiland e Equipe Ananditos |
+| Escopo | Container API de Negócio |
+| Substitui | Não se aplica |
+| Substituído por | Não se aplica |
 
 ## Contexto
 
@@ -13,12 +18,20 @@ Também é necessário aplicar regras de negócio, controlar transações, valid
 
 A equipe já possui experiência acadêmica com Java e Spring Boot, reduzindo o risco de aprendizado durante o desenvolvimento.
 
+## Direcionadores da decisão
+
+* Experiência da equipe com Java e o ecossistema Spring.
+* Necessidade de API REST, segurança, validação, persistência e transações.
+* Compatibilidade com o monólito modular e testes arquiteturais.
+* Ecossistema maduro, documentação ampla e suporte a aplicações corporativas.
+* Versão estável já fixada no `pom.xml` do projeto.
+
 ## Decisão
 
 O backend será implementado utilizando:
 
 * Java 25 LTS;
-* Spring Boot 3;
+* Spring Boot 4.1.1;
 * Spring Web;
 * Spring Data JPA;
 * Spring Security;
@@ -53,7 +66,15 @@ Facilitaria a integração com Analytics, mas misturaria as responsabilidades tr
 
 Ofereceria maior controle, mas aumentaria significativamente o volume de configuração e infraestrutura implementada manualmente.
 
-## Consequências positivas
+## Justificativa técnica e de negócio
+
+Java 25 e Spring Boot 4.1.1 atendem às necessidades transacionais e de segurança da plataforma com componentes já integrados. A escolha reduz código de infraestrutura, facilita testes e mantém alinhamento com o conhecimento disponível na equipe.
+
+Para o negócio, a stack reduz o risco de atraso no MVP e oferece base consolidada para autenticação, auditoria, integração com IA e evolução dos módulos.
+
+## Consequências
+
+### Positivas
 
 * aproveitamento do conhecimento da equipe;
 * ecossistema maduro para aplicações corporativas;
@@ -62,13 +83,31 @@ Ofereceria maior controle, mas aumentaria significativamente o volume de configu
 * facilidade de documentação da API;
 * compatibilidade com a arquitetura modular escolhida.
 
-## Consequências negativas
+### Negativas e trade-offs
 
 * maior consumo de memória que alternativas mais leves;
 * necessidade de compreender corretamente o ecossistema Spring;
 * risco de dependência excessiva do framework;
 * configurações incorretas podem gerar problemas difíceis de diagnosticar;
 * atualizações futuras do Spring podem exigir alterações.
+
+## Riscos e mitigações
+
+| Risco | Impacto | Mitigação |
+| --- | --- | --- |
+| Incompatibilidade entre dependências do ecossistema Spring | Alto | Utilizar BOMs compatíveis, builds reproduzíveis e testes após atualizações. |
+| Regras de negócio migrarem para controllers ou framework | Médio | Aplicar camadas por módulo e revisar responsabilidades. |
+| Consumo de memória superior ao necessário | Médio | Medir a aplicação, ajustar JVM e evitar dependências não utilizadas. |
+| Atualizações introduzirem quebra de compatibilidade | Médio | Fixar versões e atualizar por Pull Requests dedicados. |
+| Configuração incorreta de segurança | Alto | Testes de autorização, revisão do Spring Security e negação por padrão. |
+
+## Relação com a arquitetura C4
+
+| Diagrama | Elementos ou relacionamentos afetados |
+| --- | --- |
+| [Contexto — C4 Nível 1](../c4/01-contexto.md) | Implementa internamente o sistema de interesse. |
+| [Containers — C4 Nível 2](../c4/02-container.md) | Define Java 25 e Spring Boot 4.1.1 para o container API de Negócio. |
+| [Módulos do backend](../c4/03-modulos-backend.md) | Fornece a base técnica do monólito e das camadas internas de cada módulo. |
 
 ## Critérios de conformidade
 
@@ -77,3 +116,10 @@ Ofereceria maior controle, mas aumentaria significativamente o volume de configu
 * Entradas da API deverão ser representadas por DTOs.
 * Entidades JPA não deverão ser expostas diretamente nas respostas.
 * Versões do Java e do Spring deverão ser padronizadas no `pom.xml`, Docker e documentação.
+
+## Histórico de revisão
+
+| Data | Versão | Autor da alteração | Revisor | Resultado |
+| --- | --- | --- | --- | --- |
+| 26/08/2026 | 0.1 | Rodrigo Neiland | Não registrado | Registro inicial |
+| 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Atualizado para Spring Boot 4.1.1 e padronizado |
