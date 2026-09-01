@@ -7,6 +7,7 @@ import espm.qsoftaigovernance.organizacao.infrastructure.OrganizacaoRepositoryEm
 import espm.qsoftaigovernance.organizacao.interfaces.OrganizacaoQueryHandler;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,5 +38,66 @@ class OrganizacaoStructureTests {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new Organizacao(id, "   "))
                 .withMessage("O nome da organização não pode ser vazio");
+    }
+
+    @Test
+    void retornaVazioQuandoOrganizacaoNaoExiste() {
+        var repository = new OrganizacaoRepositoryEmMemoria(List.of());
+        var useCase = new ConsultarOrganizacaoService(repository);
+        var handler = new OrganizacaoQueryHandler(useCase);
+
+        assertThat(handler.consultar(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void rejeitaIdentificadorNulo() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new OrganizacaoId(null))
+                .withMessage("O identificador da organização é obrigatório");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Organizacao(null, "QSOFT"))
+                .withMessage("O identificador da organização é obrigatório");
+    }
+
+    @Test
+    void rejeitaNomeNulo() {
+        var id = new OrganizacaoId(UUID.randomUUID());
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Organizacao(id, null))
+                .withMessage("O nome da organização é obrigatório");
+    }
+
+    @Test
+    void rejeitaConsultaSemIdentificador() {
+        var repository = new OrganizacaoRepositoryEmMemoria(List.of());
+        var handler = new OrganizacaoQueryHandler(new ConsultarOrganizacaoService(repository));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> handler.consultar(null))
+                .withMessage("O identificador da organização é obrigatório");
+    }
+
+    @Test
+    void rejeitaColecaoOuOrganizacaoNulaNoRepositorio() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new OrganizacaoRepositoryEmMemoria(null))
+                .withMessage("A coleção de organizações é obrigatória");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new OrganizacaoRepositoryEmMemoria(Collections.singletonList(null)))
+                .withMessage("A organização não pode ser nula");
+    }
+
+    @Test
+    void rejeitaOrganizacoesComIdentificadorDuplicado() {
+        var id = new OrganizacaoId(UUID.randomUUID());
+        var primeira = new Organizacao(id, "QSOFT");
+        var segunda = new Organizacao(id, "QSOFT Brasil");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new OrganizacaoRepositoryEmMemoria(List.of(primeira, segunda)))
+                .withMessage("Já existe uma organização com o identificador " + id.valor());
     }
 }

@@ -7,7 +7,6 @@ import espm.qsoftaigovernance.organizacao.domain.OrganizacaoId;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /** Adaptador mínimo usado para validar a inversão de dependência da estrutura. */
@@ -16,19 +15,29 @@ public final class OrganizacaoRepositoryEmMemoria implements OrganizacaoReposito
     private final Map<OrganizacaoId, Organizacao> organizacoes;
 
     public OrganizacaoRepositoryEmMemoria(Collection<Organizacao> organizacoes) {
-        Objects.requireNonNull(organizacoes, "A coleção de organizações é obrigatória");
+        if (organizacoes == null) {
+            throw new IllegalArgumentException("A coleção de organizações é obrigatória");
+        }
 
         var indice = new HashMap<OrganizacaoId, Organizacao>();
         organizacoes.forEach(organizacao -> {
-            Objects.requireNonNull(organizacao, "A organização não pode ser nula");
-            indice.put(organizacao.id(), organizacao);
+            if (organizacao == null) {
+                throw new IllegalArgumentException("A organização não pode ser nula");
+            }
+            if (indice.putIfAbsent(organizacao.id(), organizacao) != null) {
+                throw new IllegalArgumentException(
+                        "Já existe uma organização com o identificador " + organizacao.id().valor()
+                );
+            }
         });
         this.organizacoes = Map.copyOf(indice);
     }
 
     @Override
     public Optional<Organizacao> buscarPorId(OrganizacaoId organizacaoId) {
-        Objects.requireNonNull(organizacaoId, "O identificador da organização é obrigatório");
+        if (organizacaoId == null) {
+            throw new IllegalArgumentException("O identificador da organização é obrigatório");
+        }
         return Optional.ofNullable(organizacoes.get(organizacaoId));
     }
 }

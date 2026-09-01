@@ -1,7 +1,5 @@
 package espm.qsoftaigovernance.organizacao.domain;
 
-import java.util.Objects;
-
 /** Raiz mínima do domínio de Organização. */
 public final class Organizacao {
 
@@ -9,7 +7,10 @@ public final class Organizacao {
     private final String nome;
 
     public Organizacao(OrganizacaoId id, String nome) {
-        this.id = Objects.requireNonNull(id, "O identificador da organização é obrigatório");
+        if (id == null) {
+            throw new IllegalArgumentException("O identificador da organização é obrigatório");
+        }
+        this.id = id;
         this.nome = normalizarNome(nome);
     }
 
@@ -22,7 +23,9 @@ public final class Organizacao {
     }
 
     private static String normalizarNome(String nome) {
-        Objects.requireNonNull(nome, "O nome da organização é obrigatório");
+        if (nome == null) {
+            throw new IllegalArgumentException("O nome da organização é obrigatório");
+        }
         var nomeNormalizado = nome.trim();
         if (nomeNormalizado.isEmpty()) {
             throw new IllegalArgumentException("O nome da organização não pode ser vazio");

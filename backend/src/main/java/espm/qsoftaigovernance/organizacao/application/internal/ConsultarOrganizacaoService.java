@@ -23,7 +23,9 @@ public final class ConsultarOrganizacaoService implements ConsultarOrganizacaoUs
 
     @Override
     public Optional<OrganizacaoResumo> consultarPorId(UUID organizacaoId) {
-        Objects.requireNonNull(organizacaoId, "O identificador da organização é obrigatório");
+        if (organizacaoId == null) {
+            throw new IllegalArgumentException("O identificador da organização é obrigatório");
+        }
 
         return organizacaoRepository.buscarPorId(new OrganizacaoId(organizacaoId))
                 .map(organizacao -> new OrganizacaoResumo(
