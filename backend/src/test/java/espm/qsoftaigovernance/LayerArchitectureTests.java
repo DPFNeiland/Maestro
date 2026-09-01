@@ -5,6 +5,7 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -31,6 +32,17 @@ class LayerArchitectureTests {
             .whereLayer("Application").mayOnlyBeAccessedByLayers("Interfaces", "Infrastructure")
             .whereLayer("Domain").mayOnlyBeAccessedByLayers("Application", "Infrastructure")
             .whereLayer("Infrastructure").mayNotBeAccessedByAnyLayer();
+
+    @ArchTest
+    static final ArchRule CLASSES_DOS_MODULOS_DEVEM_PERTENCER_A_UMA_CAMADA = classes()
+            .that().resideInAPackage("espm.qsoftaigovernance.*..")
+            .and().doNotHaveSimpleName("package-info")
+            .should().resideInAnyPackage(
+                    "..interfaces..",
+                    "..application..",
+                    "..domain..",
+                    "..infrastructure.."
+            );
 
     @ArchTest
     static final ArchRule DOMINIO_NAO_DEVE_DEPENDER_DE_CAMADAS_EXTERNAS = noClasses()

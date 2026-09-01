@@ -93,7 +93,9 @@ O build executa:
 - `ApplicationModules.verify()` para encapsulamento, dependências declaradas e ciclos entre módulos;
 - ArchUnit para impedir ciclos entre os pacotes de negócio;
 - ArchUnit para validar o fluxo entre as quatro camadas;
+- ArchUnit para impedir classes de negócio fora das quatro camadas definidas;
 - ArchUnit para impedir que o domínio dependa de aplicação, interfaces, infraestrutura, Spring ou Jakarta;
+- teste da matriz de dependências permitidas entre os oito módulos;
 - testes unitários do exemplo de Organização.
 
 ## Regras para evolução
