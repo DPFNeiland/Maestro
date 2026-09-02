@@ -142,6 +142,8 @@ Os módulos previstos incluem identidade e acesso, empresas, ingestão de dados,
 
 A organização executável dos pacotes, as responsabilidades das camadas e as regras de dependência estão descritas em [Estrutura Inicial do Monólito Modular](docs/architecture/backend-structure.md).
 
+As entidades JPA, os relacionamentos, as restrições e o procedimento de validação do PostgreSQL estão documentados em [Modelo ORM e esquema físico do MVP](docs/database/orm-schema.md).
+
 > Stack atual do backend: Java 25, Spring Boot 4.1.1, Spring Modulith 2.1.1 e Maven 3.9.12 por meio do Maven Wrapper.
 
 ## Entregáveis do semestre
