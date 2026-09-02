@@ -25,6 +25,7 @@ public enum StatusConsumoIa {
             throw new IllegalArgumentException("O status do consumo de IA é obrigatório");
         }
 
+        TextoConsumoIa.validar(codigo);
         var normalizado = codigo.trim();
         return Arrays.stream(values())
                 .filter(status -> status.codigo.equalsIgnoreCase(normalizado))
