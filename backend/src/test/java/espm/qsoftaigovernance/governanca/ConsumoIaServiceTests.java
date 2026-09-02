@@ -2,6 +2,7 @@ package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ConsumoIaInvalidoException;
 import espm.qsoftaigovernance.governanca.application.PaginaConsumoIa;
 import espm.qsoftaigovernance.governanca.application.internal.ConsultarConsumoIaService;
 import espm.qsoftaigovernance.governanca.application.internal.RegistrarConsumoIaService;
@@ -11,8 +12,11 @@ import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
 import espm.qsoftaigovernance.governanca.domain.StatusConsumoIa;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -121,6 +125,45 @@ class ConsumoIaServiceTests {
                 base, 1, 10L, 20L, new BigDecimal("999999999.999")
         ));
         assertThat(resultado.latenciaMs()).isEqualByComparingTo("999999999.999");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1e100000000", "1e-100000000", "1e2147483647", "1e-2147483647"})
+    void rejeitaExpoentesExtremosAntesDeExpandirEscala(String valor) {
+        var repository = new RegistroConsumoIaRepositoryEmMemoria();
+        var service = new RegistrarConsumoIaService(repository);
+        var base = comando("USAGE-EXPOENTE", "EMPRESA-1", INSTANTE_BASE);
+        var latencia = new BigDecimal(valor) {
+            @Override
+            public BigDecimal setScale(int escala, RoundingMode arredondamento) {
+                // Detecta regressão sem executar a expansão potencialmente cara.
+                throw new AssertionError("Um valor inválido não deve chegar à expansão de escala");
+            }
+        };
+
+        assertThatThrownBy(() -> service.registrar(copiarComMetricas(base, 1, 10L, 20L, latencia)))
+                .isInstanceOf(ConsumoIaInvalidoException.class);
+        assertThat(repository.registros).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1e2", "1.230000", "0e100000000", "0e-100000000", "999999999.9990"})
+    void preservaNotacaoCientificaValidaEZerosFinais(String valor) {
+        var service = new RegistrarConsumoIaService(new RegistroConsumoIaRepositoryEmMemoria());
+        var base = comando("USAGE-VALIDO", "EMPRESA-1", INSTANTE_BASE);
+        var resultado = service.registrar(copiarComMetricas(base, 1, 10L, 20L, new BigDecimal(valor)));
+        assertThat(resultado.latenciaMs()).isEqualByComparingTo(new BigDecimal(valor));
+        assertThat(resultado.latenciaMs().scale()).isEqualTo(3);
+    }
+
+    @Test
+    void naoConverteErroDoRepositorioEmValidacaoDeConsumo() {
+        var repository = new RegistroConsumoIaRepositoryEmMemoria();
+        repository.falha = new IllegalArgumentException("Falha interna do adaptador");
+        var service = new RegistrarConsumoIaService(repository);
+        assertThatThrownBy(() -> service.registrar(comando("USAGE-1", "EMPRESA-1", INSTANTE_BASE)))
+                .isSameAs(repository.falha)
+                .isNotInstanceOf(ConsumoIaInvalidoException.class);
     }
 
     @Test
@@ -328,9 +371,13 @@ class ConsumoIaServiceTests {
             implements RegistroConsumoIaRepository {
 
         private final Map<RegistroConsumoIaId, RegistroConsumoIa> registros = new LinkedHashMap<>();
+        private RuntimeException falha;
 
         @Override
         public RegistroConsumoIa salvar(RegistroConsumoIa registro) {
+            if (falha != null) {
+                throw falha;
+            }
             if (registros.putIfAbsent(registro.id(), registro) != null) {
                 throw new ConsumoIaDuplicadoException(registro.id().valor());
             }

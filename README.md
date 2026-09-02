@@ -306,6 +306,18 @@ Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorad
 
 ## Segurança e privacidade
 
+### API de consumo de IA (T3.2)
+
+O endpoint `POST /api/v1/consumos-ia` registra metadados de consumo pela camada de serviço.
+O payload, os códigos HTTP e os exemplos de execução estão no
+[Contrato do endpoint POST de consumo de IA](docs/api/consumos-ia.md).
+
+Até a implementação de JWT/RBAC, o endpoint fica disponível somente nos perfis `dev` e `test`.
+O perfil `dev` escuta em `127.0.0.1` por padrão: não publique esta API na rede nem altere
+essa proteção antes de implementar a autorização prevista na ADR-005.
+
+### Princípios do MVP
+
 O MVP seguirá os seguintes princípios:
 
 - minimização da coleta de dados;
