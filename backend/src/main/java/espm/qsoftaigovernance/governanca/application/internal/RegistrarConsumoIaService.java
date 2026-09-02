@@ -47,12 +47,6 @@ public class RegistrarConsumoIaService implements RegistrarConsumoIaUseCase {
                 comando.centroCusto()
         );
 
-        if (repository.buscarPorId(registro.id()).isPresent()) {
-            throw new IllegalStateException(
-                    "Já existe um consumo de IA com o identificador " + registro.id().valor()
-            );
-        }
-
         return ConsumoIaDetalheMapper.mapear(repository.salvar(registro));
     }
 }

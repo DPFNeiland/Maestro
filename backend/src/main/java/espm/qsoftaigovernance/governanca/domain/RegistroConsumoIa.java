@@ -63,13 +63,13 @@ public final class RegistroConsumoIa {
         );
         this.tokensEntrada = validarNaoNegativo(tokensEntrada, "A quantidade de tokens de entrada");
         this.tokensSaida = validarNaoNegativo(tokensSaida, "A quantidade de tokens de saída");
-        this.latenciaMs = validarLatencia(latenciaMs);
+        this.latenciaMs = validarLatenciaOpcional(latenciaMs);
         if (status == null) {
             throw new IllegalArgumentException("O status do consumo de IA é obrigatório");
         }
         this.status = status;
         this.projetoId = normalizarOpcional(projetoId, "projeto", 64);
-        this.centroCusto = normalizarObrigatorio(centroCusto, "centro de custo", 100);
+        this.centroCusto = normalizarOpcional(centroCusto, "centro de custo", 100);
     }
 
     public RegistroConsumoIaId id() {
@@ -181,9 +181,9 @@ public final class RegistroConsumoIa {
         return valor;
     }
 
-    private static BigDecimal validarLatencia(BigDecimal valor) {
+    private static BigDecimal validarLatenciaOpcional(BigDecimal valor) {
         if (valor == null) {
-            throw new IllegalArgumentException("A latência é obrigatória");
+            return null;
         }
         if (valor.signum() < 0) {
             throw new IllegalArgumentException("A latência não pode ser negativa");

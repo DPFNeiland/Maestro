@@ -51,7 +51,7 @@ public class RegistroUsoIaJpaEntity {
     @Column(name = "output_tokens", nullable = false)
     private Long tokensSaida;
 
-    @Column(name = "latency_ms", nullable = false, precision = 12, scale = 3)
+    @Column(name = "latency_ms", precision = 12, scale = 3)
     private BigDecimal latenciaMs;
 
     @Column(name = "request_status", nullable = false, length = 50)
@@ -60,7 +60,7 @@ public class RegistroUsoIaJpaEntity {
     @Column(name = "project_id", updatable = false, length = 64)
     private String projetoId;
 
-    @Column(name = "cost_center", nullable = false, length = 100)
+    @Column(name = "cost_center", length = 100)
     private String centroCusto;
 
     protected RegistroUsoIaJpaEntity() {

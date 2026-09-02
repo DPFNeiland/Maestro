@@ -1,6 +1,8 @@
 package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
+import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.PaginaConsumoIa;
 import espm.qsoftaigovernance.governanca.application.internal.ConsultarConsumoIaService;
 import espm.qsoftaigovernance.governanca.application.internal.RegistrarConsumoIaService;
 import espm.qsoftaigovernance.governanca.application.spi.PaginaRegistroConsumoIa;
@@ -20,7 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConsumoIaServiceTests {
 
@@ -37,7 +39,10 @@ class ConsumoIaServiceTests {
         assertThat(resultado.empresaId()).isEqualTo("EMPRESA-1");
         assertThat(resultado.aplicacao()).isEqualTo("Extensão VSCode");
         assertThat(resultado.projetoId()).isNull();
-        assertThat(repository.buscarPorId(new RegistroConsumoIaId("USAGE-1"))).isPresent();
+        assertThat(repository.buscarPorIdEEmpresa(
+                new RegistroConsumoIaId("USAGE-1"),
+                "EMPRESA-1"
+        )).isPresent();
     }
 
     @Test
@@ -51,9 +56,11 @@ class ConsumoIaServiceTests {
 
         service.registrar(comando("USAGE-1", "EMPRESA-1", INSTANTE_BASE));
 
-        assertThatIllegalStateException()
-                .isThrownBy(() -> service.registrar(comando("USAGE-1", "EMPRESA-1", INSTANTE_BASE)))
-                .withMessage("Já existe um consumo de IA com o identificador USAGE-1");
+        assertThatThrownBy(
+                () -> service.registrar(comando("USAGE-1", "EMPRESA-1", INSTANTE_BASE))
+        )
+                .isInstanceOf(ConsumoIaDuplicadoException.class)
+                .hasMessage("Já existe um consumo de IA com o identificador USAGE-1");
     }
 
     @Test
@@ -114,6 +121,34 @@ class ConsumoIaServiceTests {
                 base, 1, 10L, 20L, new BigDecimal("999999999.999")
         ));
         assertThat(resultado.latenciaMs()).isEqualByComparingTo("999999999.999");
+    }
+
+    @Test
+    void aceitaTelemetriaECentroDeCustoAusentes() {
+        var repository = new RegistroConsumoIaRepositoryEmMemoria();
+        var service = new RegistrarConsumoIaService(repository);
+        var base = comando("USAGE-SEM-TELEMETRIA", "EMPRESA-1", INSTANTE_BASE);
+
+        var resultado = service.registrar(new RegistrarConsumoIaCommand(
+                base.id(),
+                base.ocorridoEm(),
+                base.colaboradorId(),
+                base.empresaId(),
+                base.departamentoId(),
+                base.ferramentaId(),
+                base.modeloId(),
+                base.aplicacao(),
+                base.quantidadeRequisicoes(),
+                base.tokensEntrada(),
+                base.tokensSaida(),
+                null,
+                "error",
+                base.projetoId(),
+                " "
+        ));
+
+        assertThat(resultado.latenciaMs()).isNull();
+        assertThat(resultado.centroCusto()).isNull();
     }
 
     @Test
@@ -201,6 +236,21 @@ class ConsumoIaServiceTests {
                 .withMessage("O tamanho da página deve estar entre 1 e 100");
     }
 
+    @Test
+    void rejeitaMetadadosInconsistentesDePagina() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new PaginaConsumoIa(List.of(), -1, 20, 0, 0))
+                .withMessage("O número da página não pode ser negativo");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new PaginaConsumoIa(List.of(), 0, 0, 0, 0))
+                .withMessage("O tamanho da página deve ser positivo");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new PaginaRegistroConsumoIa(List.of(), 0, 20, 21, 1))
+                .withMessage("O total de páginas é incompatível com os demais metadados");
+    }
+
     private static RegistrarConsumoIaCommand comando(
             String id,
             String empresaId,
@@ -281,13 +331,10 @@ class ConsumoIaServiceTests {
 
         @Override
         public RegistroConsumoIa salvar(RegistroConsumoIa registro) {
-            registros.put(registro.id(), registro);
+            if (registros.putIfAbsent(registro.id(), registro) != null) {
+                throw new ConsumoIaDuplicadoException(registro.id().valor());
+            }
             return registro;
-        }
-
-        @Override
-        public Optional<RegistroConsumoIa> buscarPorId(RegistroConsumoIaId registroId) {
-            return Optional.ofNullable(registros.get(registroId));
         }
 
         @Override
@@ -295,7 +342,7 @@ class ConsumoIaServiceTests {
                 RegistroConsumoIaId registroId,
                 String empresaId
         ) {
-            return buscarPorId(registroId)
+            return Optional.ofNullable(registros.get(registroId))
                     .filter(registro -> registro.empresaId().equals(empresaId));
         }
 
