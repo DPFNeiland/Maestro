@@ -1,13 +1,16 @@
 package espm.qsoftaigovernance.governanca.application.internal;
 
 import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
+import espm.qsoftaigovernance.governanca.application.ConsultaConsumoIaInvalidaException;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDetalhe;
 import espm.qsoftaigovernance.governanca.application.PaginaConsumoIa;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
+import espm.qsoftaigovernance.governanca.domain.TextoConsumoIa;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
@@ -28,10 +31,15 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
     @Override
     @Transactional(readOnly = true)
     public Optional<ConsumoIaDetalhe> consultarPorId(String empresaId, String registroId) {
-        return repository.buscarPorIdEEmpresa(
-                        new RegistroConsumoIaId(registroId),
-                        normalizarEmpresaId(empresaId)
-                )
+        final RegistroConsumoIaId identificador;
+        final String empresaNormalizada;
+        try {
+            identificador = new RegistroConsumoIaId(registroId);
+            empresaNormalizada = normalizarEmpresaId(empresaId);
+        } catch (IllegalArgumentException exception) {
+            throw new ConsultaConsumoIaInvalidaException(exception);
+        }
+        return repository.buscarPorIdEEmpresa(identificador, empresaNormalizada)
                 .map(ConsumoIaDetalheMapper::mapear);
     }
 
@@ -44,9 +52,15 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
             int pagina,
             int tamanho
     ) {
-        var empresaNormalizada = normalizarEmpresaId(empresaId);
-        validarPeriodo(inicioInclusivo, fimExclusivo);
-        validarPaginacao(pagina, tamanho);
+        final String empresaNormalizada;
+        try {
+            empresaNormalizada = normalizarEmpresaId(empresaId);
+            validarPeriodo(inicioInclusivo, fimExclusivo);
+            validarPaginacao(pagina, tamanho);
+        } catch (IllegalArgumentException exception) {
+            // Mantém erros do repositório fora da classificação de entrada inválida.
+            throw new ConsultaConsumoIaInvalidaException(exception);
+        }
 
         var resultado = repository.buscarPorEmpresaEPeriodo(
                 empresaNormalizada,
@@ -73,6 +87,7 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         if (empresaId == null) {
             throw new IllegalArgumentException("O identificador da empresa é obrigatório");
         }
+        TextoConsumoIa.validar(empresaId);
         var normalizado = empresaId.trim();
         if (normalizado.isEmpty()) {
             throw new IllegalArgumentException("O identificador da empresa não pode ser vazio");
@@ -90,10 +105,14 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         if (fimExclusivo == null) {
             throw new IllegalArgumentException("O fim do período é obrigatório");
         }
+        if (inicioInclusivo.getYear() < 1 || inicioInclusivo.getYear() > 9999
+                || fimExclusivo.getYear() < 1 || fimExclusivo.getYear() > 9999) {
+            throw new IllegalArgumentException("Os anos do período devem estar entre 0001 e 9999");
+        }
         if (!inicioInclusivo.isBefore(fimExclusivo)) {
             throw new IllegalArgumentException("O início do período deve ser anterior ao fim");
         }
-        if (fimExclusivo.isAfter(inicioInclusivo.plusDays(31))) {
+        if (Duration.between(inicioInclusivo, fimExclusivo).compareTo(Duration.ofDays(31)) > 0) {
             throw new IllegalArgumentException("O período consultado não pode ultrapassar 31 dias");
         }
     }
@@ -104,6 +123,9 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         }
         if (tamanho < 1 || tamanho > TAMANHO_MAXIMO_PAGINA) {
             throw new IllegalArgumentException("O tamanho da página deve estar entre 1 e 100");
+        }
+        if ((long) pagina * tamanho > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("O deslocamento da página excede o limite suportado");
         }
     }
 }

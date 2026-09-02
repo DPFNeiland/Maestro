@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
+import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.interfaces.ConsumoIaController;
 import espm.qsoftaigovernance.governanca.interfaces.ConsumoIaExceptionHandler;
 import espm.qsoftaigovernance.governanca.interfaces.HttpExceptionHandler;
@@ -9,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 class ConsumoIaControllerProfileTests {
 
@@ -21,6 +23,7 @@ class ConsumoIaControllerProfileTests {
                 throw new UnsupportedOperationException("Este teste verifica apenas o registro do controller");
             });
             contexto.register(ConsumoIaController.class, ConsumoIaExceptionHandler.class, HttpExceptionHandler.class);
+            contexto.registerBean(ConsultarConsumoIaUseCase.class, () -> mock(ConsultarConsumoIaUseCase.class));
             contexto.refresh();
             assertThat(contexto.getBeansOfType(ConsumoIaController.class))
                     .hasSize(perfil.equals("dev") || perfil.equals("test") ? 1 : 0);
