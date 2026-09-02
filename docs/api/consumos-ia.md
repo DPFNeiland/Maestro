@@ -188,7 +188,7 @@ a presença de `id` seleciona a consulta individual.
 | --- | --- | --- |
 | `empresaId` | Sim | Mesmo formato da consulta individual; filtro de escopo local, não autorização. |
 | `inicio` | Sim | Data/hora local válida em `uuuu-MM-dd'T'HH:mm:ss`, anos `0001–9999`, sem fuso/fração; inclusivo. |
-| `fim` | Sim | Mesmo formato de `inicio`; exclusivo e posterior ao início. |
+| `fim` | Sim | Mesmo formato de `inicio`; exclusivo e posterior ao início. Aceita também o limite final exato `+10000-01-01T00:00:00`. |
 | `pagina` | Não | Inteiro a partir de zero; padrão `0`. |
 | `tamanho` | Não | Inteiro de `1` a `100`; padrão `20`. |
 
@@ -196,6 +196,12 @@ O período máximo é de **31 dias**, preservando a regra do serviço existente.
 O deslocamento `pagina * tamanho` não pode exceder `2147483647`, limite técnico da paginação JPA.
 Os registros são ordenados por `ocorridoEm` crescente e, no empate, por `id` crescente.
 A consulta inclui `inicio` e exclui `fim`, permitindo períodos consecutivos sem sobreposição.
+
+Para incluir um consumo ocorrido em `9999-12-31T23:59:59`, use
+`fim=%2B10000-01-01T00:00:00` na URL. O sinal `+` deve ser codificado como `%2B`.
+Esse valor é aceito exclusivamente como limite final da consulta, não em `inicio`
+ou no campo `ocorridoEm` do POST. Nenhuma outra data do ano 10000, fração ou fuso
+é aceita. A regra de no máximo 31 dias continua valendo, inclusive nesse limite.
 
 Ausência de resultados (inclusive empresa sem registros) e página além da última
 retornam `200`, com `itens: []`. Não existe leitura sem empresa ou sem intervalo informado.
@@ -306,3 +312,7 @@ filtros por empresa, intervalo inclusivo/exclusivo, ordenação estável, pagina
 resultado vazio. Verificam também erros de parâmetros, `404`, negociação de conteúdo
 e que as consultas não alteram os registros. `ConsumoIaConsultaTests` valida o serviço
 isoladamente e garante que entradas inválidas não chegam ao repositório.
+A fronteira superior é exercitada gravando o último segundo permitido e consultando-o
+com o limite final exclusivo, tanto em H2 quanto em PostgreSQL. As respostas `405`
+e `406` têm o tipo de conteúdo e os campos obrigatórios de `ProblemDetail` verificados;
+`405` também verifica o cabeçalho `Allow` e que os dados existentes não são alterados.

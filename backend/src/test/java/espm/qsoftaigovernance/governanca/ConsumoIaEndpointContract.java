@@ -294,8 +294,9 @@ abstract class ConsumoIaEndpointContract {
     @Test
     void rejeitaTipoDeConteudoOuAcceptIncompativelAntesDeGravar() throws Exception {
         assertErro(enviar(json.writeValueAsString(payloadValido()), "text/plain", "application/json"), 415);
-        assertThat(enviar(json.writeValueAsString(payloadValido()), "application/json", "text/plain")
-                .statusCode()).isEqualTo(406);
+        var resposta = enviar(json.writeValueAsString(payloadValido()), "application/json", "text/plain");
+        assertErro(resposta, 406);
+        assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
         assertThat(quantidadeGravada()).isZero();
     }
 
@@ -464,6 +465,47 @@ abstract class ConsumoIaEndpointContract {
         assertThat(pagina.get("tamanho").asInt()).isEqualTo(100);
     }
 
+    @Test
+    void listaUltimoSegundoPermitidoPreservandoFimExclusivoELimiteDe31Dias() throws Exception {
+        var criado = post(payloadValido().put("ocorridoEm", "9999-12-31T23:59:59"));
+        assertThat(criado.statusCode()).isEqualTo(201);
+        var antes = dadosDoTeste();
+        var parametros = parametrosConsulta();
+        parametros.put("inicio", "9999-12-31T23:59:58");
+        parametros.put("fim", "9999-12-31T23:59:59");
+        var excluido = get("", parametros);
+        assertThat(excluido.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(excluido.body()).get("itens").isEmpty()).isTrue();
+
+        parametros.put("inicio", "9999-12-31T23:59:59");
+        parametros.put("fim", "+10000-01-01T00:00:00");
+        var incluido = get("", parametros);
+        assertThat(incluido.statusCode()).isEqualTo(200);
+        var pagina = json.readTree(incluido.body());
+        assertThat(pagina.get("totalElementos").asLong()).isOne();
+        assertThat(pagina.get("itens").size()).isOne();
+        assertThat(pagina.get("itens").get(0)).isEqualTo(json.readTree(criado.body()));
+
+        parametros.put("inicio", "9999-12-01T00:00:00");
+        var mes = get("", parametros);
+        assertThat(mes.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(mes.body()).get("totalElementos").asLong()).isOne();
+        parametros.put("inicio", "9999-11-30T23:59:59");
+        assertErro(get("", parametros), 400);
+        assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+10000-01-01T00:00:01", "+10000-01-01T00:00:00.000",
+            "+10000-01-01T00:00:00Z", "10000-01-01T00:00:00"})
+    void rejeitaVariacoesDoLimiteFinalExclusivo(String fim) throws Exception {
+        var parametros = parametrosConsulta();
+        parametros.put("inicio", "9999-12-31T23:59:59");
+        parametros.put("fim", fim);
+        assertErro(get("", parametros), 400);
+        assertThat(dadosDoTeste()).isEmpty();
+    }
+
     @ParameterizedTest
     @MethodSource("parametrosInvalidosDeConsulta")
     void rejeitaParametrosDeConsultaCom400SemAlterarDados(String campo, String valor) throws Exception {
@@ -486,6 +528,7 @@ abstract class ConsumoIaEndpointContract {
                 Arguments.of("inicio", "2026-09-02T08:00:00.000"),
                 Arguments.of("inicio", "2026-09-02T08:00"),
                 Arguments.of("inicio", "+02026-09-02T08:00:00"),
+                Arguments.of("inicio", "+10000-01-01T00:00:00"),
                 Arguments.of("inicio", "0000-01-01T08:00:00"),
                 Arguments.of("fim", "+999999999-01-01T08:00:00"),
                 Arguments.of("fim", "2026-09-02T08:00:00"),
@@ -511,8 +554,28 @@ abstract class ConsumoIaEndpointContract {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta
                         + "/api/v1/consumos-ia/" + id("U") + "?empresaId=" + id("CA")))
                 .timeout(Duration.ofSeconds(10)).header("Accept", "text/plain").GET().build();
-        assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(406);
+        var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertErro(resposta, 406);
+        assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
         assertThat(dadosDoTeste()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT", "PATCH", "DELETE"})
+    void metodosNaoSuportadosRetornam405PadronizadoSemAlterarDados(String metodo) throws Exception {
+        assertThat(post(payloadValido()).statusCode()).isEqualTo(201);
+        var antes = dadosDoTeste();
+        for (var caminho : new String[]{"", "/" + id("U")}) {
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta
+                            + "/api/v1/consumos-ia" + caminho + "?empresaId=" + id("CA")))
+                    .timeout(Duration.ofSeconds(10)).header("Accept", "application/json")
+                    .method(metodo, HttpRequest.BodyPublishers.noBody()).build();
+            var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            assertErro(resposta, 405);
+            assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
+            assertThat(resposta.headers().firstValue("Allow").orElseThrow()).contains("GET");
+        }
+        assertThat(dadosDoTeste()).isEqualTo(antes);
     }
 
     private void criarConsumo(String sufixo, String grupo, String ocorridoEm) throws Exception {
@@ -587,6 +650,8 @@ abstract class ConsumoIaEndpointContract {
         assertThat(corpo.get("status").asInt()).isEqualTo(status);
         assertThat(corpo.get("codigo").asString()).isNotBlank();
         assertThat(corpo.get("type").asString()).isEqualTo("about:blank");
+        assertThat(corpo.get("title").asString()).isNotBlank();
+        assertThat(corpo.get("detail").asString()).isNotBlank();
         assertThat(corpo.get("instance").asString()).isEqualTo(resposta.request().uri().getPath());
         assertThat(resposta.body()).doesNotContain("ai_usage_logs", "org.hibernate", "INSERT INTO", "stackTrace",
                 "SEGREDO-NAO-DEVE-APARECER");
