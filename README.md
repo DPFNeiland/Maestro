@@ -306,13 +306,17 @@ Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorad
 
 ## Segurança e privacidade
 
-### API de consumo de IA (T3.2)
+### API de consumo de IA (T3.2 e T3.3)
 
 O endpoint `POST /api/v1/consumos-ia` registra metadados de consumo pela camada de serviço.
-O payload, os códigos HTTP e os exemplos de execução estão no
-[Contrato do endpoint POST de consumo de IA](docs/api/consumos-ia.md).
+O `GET /api/v1/consumos-ia/{id}?empresaId=...` consulta um registro, e o
+`GET /api/v1/consumos-ia?empresaId=...&inicio=...&fim=...` lista registros com paginação.
+A consulta por chave também aceita `id` na query string para identificadores com caracteres reservados.
+Os contratos JSON, os filtros, os códigos HTTP e os exemplos de execução estão no
+[Contrato dos endpoints de consumo de IA](docs/api/consumos-ia.md).
 
-Até a implementação de JWT/RBAC, o endpoint fica disponível somente nos perfis `dev` e `test`.
+Até a implementação de JWT/RBAC, os endpoints ficam disponíveis somente nos perfis `dev` e `test`.
+O filtro `empresaId` informado localmente não comprova autorização.
 O perfil `dev` escuta em `127.0.0.1` por padrão: não publique esta API na rede nem altere
 essa proteção antes de implementar a autorização prevista na ADR-005.
 

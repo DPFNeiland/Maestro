@@ -1,6 +1,8 @@
 package espm.qsoftaigovernance.governanca.interfaces;
 
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ConsultaConsumoIaInvalidaException;
+import espm.qsoftaigovernance.governanca.application.ConsumoIaNaoEncontradoException;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaInvalidoException;
 import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
 import org.springframework.context.annotation.Profile;
@@ -18,6 +20,18 @@ import static espm.qsoftaigovernance.governanca.interfaces.HttpExceptionHandler.
 @Profile({"dev", "test"})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConsumoIaExceptionHandler {
+
+    @ExceptionHandler(ConsultaConsumoIaInvalidaException.class)
+    public ProblemDetail consultaInvalida(ConsultaConsumoIaInvalidaException exception) {
+        return problema(HttpStatus.BAD_REQUEST, "CONSULTA_INVALIDA",
+                "Verifique os identificadores, o período e os limites de paginação do contrato de consumo.");
+    }
+
+    @ExceptionHandler(ConsumoIaNaoEncontradoException.class)
+    public ProblemDetail consumoNaoEncontrado(ConsumoIaNaoEncontradoException exception) {
+        return problema(HttpStatus.NOT_FOUND, "CONSUMO_NAO_ENCONTRADO",
+                "Consumo de IA não encontrado no escopo consultado.");
+    }
 
     @ExceptionHandler(ConsumoIaInvalidoException.class)
     public ProblemDetail dadosInvalidos(ConsumoIaInvalidoException exception) {

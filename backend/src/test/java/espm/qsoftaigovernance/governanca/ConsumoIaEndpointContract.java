@@ -16,11 +16,15 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -83,9 +87,9 @@ abstract class ConsumoIaEndpointContract {
 
     @AfterEach
     void removerSomenteOsDadosDoTeste() {
-        // Inclui eventuais IDs alterados por uma regressão de validação, só da empresa deste teste.
-        jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE company_id = ?", id("CA"));
         for (var grupo : new String[]{"A", "B"}) {
+            // Somente os registros das empresas criadas por este teste.
+            jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE company_id = ?", id("C" + grupo));
             jdbcTemplate.update("DELETE FROM ai_models WHERE model_id = ?", id("M" + grupo));
             jdbcTemplate.update("DELETE FROM ai_tools WHERE ai_tool_id = ?", id("T" + grupo));
             jdbcTemplate.update("DELETE FROM projects WHERE project_id = ?", id("P" + grupo));
@@ -361,6 +365,188 @@ abstract class ConsumoIaEndpointContract {
         );
     }
 
+    @Test
+    void getPorIdRetornaMesmoContratoDoPostSemAlterarDados() throws Exception {
+        var criado = post(payloadValido().put("tokensEntrada", Long.MAX_VALUE)
+                .put("aplicacao", "Extensão \uD83D\uDE80").putNull("latenciaMs").putNull("centroCusto"));
+        assertThat(criado.statusCode()).isEqualTo(201);
+        var antes = dadosDoTeste();
+        var resposta = get("/" + id("U"), Map.of("empresaId", id("CA")));
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        assertThat(resposta.headers().firstValue("Content-Type").orElseThrow()).contains("application/json");
+        assertThat(resposta.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        assertThat(json.readTree(resposta.body())).isEqualTo(json.readTree(criado.body()));
+        assertThat(json.readTree(resposta.body()).size()).isEqualTo(15);
+        assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    @Test
+    void consultaChaveComCaracteresReservadosPelaQueryString() throws Exception {
+        var chave = id("origem/ação +?");
+        var criado = post(payloadValido().put("id", chave));
+        assertThat(criado.statusCode()).isEqualTo(201);
+        var resposta = get("", Map.of("id", chave, "empresaId", id("CA")));
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(resposta.body())).isEqualTo(json.readTree(criado.body()));
+    }
+
+    @Test
+    void getAusenteOuDeOutraEmpresaRetornaMesmo404() throws Exception {
+        assertThat(post(payloadValido()).statusCode()).isEqualTo(201);
+        var antes = dadosDoTeste();
+        var ausente = get("/" + id("INEXISTENTE"), Map.of("empresaId", id("CA")));
+        var outraEmpresa = get("/" + id("U"), Map.of("empresaId", id("CB")));
+        for (var resposta : java.util.List.of(ausente, outraEmpresa)) {
+            assertErro(resposta, 404);
+            assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("CONSUMO_NAO_ENCONTRADO");
+        }
+        assertThat(json.readTree(ausente.body()).get("detail"))
+                .isEqualTo(json.readTree(outraEmpresa.body()).get("detail"));
+        assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    @Test
+    void listaComPeriodoPaginacaoOrdenacaoEIsolamentoDeEmpresa() throws Exception {
+        criarConsumo("U0", "A", "2026-09-02T08:00:00");
+        criarConsumo("U2", "A", "2026-09-02T09:00:00");
+        criarConsumo("U1", "A", "2026-09-02T09:00:00");
+        criarConsumo("FIM", "A", "2026-09-02T10:00:00");
+        criarConsumo("ANTES", "A", "2026-09-02T07:59:59");
+        criarConsumo("UB", "B", "2026-09-02T09:00:00");
+        var antes = dadosDoTeste();
+        var parametros = parametrosConsulta();
+        parametros.put("tamanho", "2");
+        var primeira = get("", parametros);
+        assertThat(primeira.statusCode()).isEqualTo(200);
+        var pagina = json.readTree(primeira.body());
+        assertThat(pagina.size()).isEqualTo(5);
+        assertThat(pagina.get("pagina").asInt()).isZero();
+        assertThat(pagina.get("tamanho").asInt()).isEqualTo(2);
+        assertThat(pagina.get("totalElementos").asLong()).isEqualTo(3);
+        assertThat(pagina.get("totalPaginas").asInt()).isEqualTo(2);
+        assertThat(pagina.get("itens").size()).isEqualTo(2);
+        assertThat(pagina.get("itens").get(0).get("id").asString()).isEqualTo(id("U0"));
+        assertThat(pagina.get("itens").get(1).get("id").asString()).isEqualTo(id("U1"));
+        var individual = get("/" + id("U0"), Map.of("empresaId", id("CA")));
+        assertThat(pagina.get("itens").get(0)).isEqualTo(json.readTree(individual.body()));
+        parametros.put("pagina", "1");
+        var segunda = json.readTree(get("", parametros).body());
+        assertThat(segunda.get("pagina").asInt()).isEqualTo(1);
+        assertThat(segunda.get("itens").size()).isOne();
+        assertThat(segunda.get("itens").get(0).get("id").asString()).isEqualTo(id("U2"));
+        parametros.put("pagina", "2");
+        var excedente = get("", parametros);
+        assertThat(excedente.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(excedente.body()).get("itens").isEmpty()).isTrue();
+        assertThat(json.readTree(excedente.body()).get("totalElementos").asLong()).isEqualTo(3);
+        var padrao = json.readTree(get("", parametrosConsulta()).body());
+        assertThat(padrao.get("tamanho").asInt()).isEqualTo(20);
+        assertThat(padrao.get("itens").size()).isEqualTo(3);
+        parametros = parametrosConsulta();
+        parametros.put("empresaId", id("CB"));
+        var empresaB = json.readTree(get("", parametros).body());
+        assertThat(empresaB.get("totalElementos").asLong()).isOne();
+        assertThat(empresaB.get("itens").get(0).get("id").asString()).isEqualTo(id("UB"));
+        assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    @Test
+    void listaVaziaRetorna200ComMetadadosEPreservaLimitesAceitos() throws Exception {
+        var parametros = parametrosConsulta();
+        parametros.put("fim", "2026-10-03T08:00:00"); // Exatamente 31 dias.
+        parametros.put("tamanho", "100");
+        var resposta = get("", parametros);
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        var pagina = json.readTree(resposta.body());
+        assertThat(pagina.get("itens").isEmpty()).isTrue();
+        assertThat(pagina.get("totalElementos").asLong()).isZero();
+        assertThat(pagina.get("totalPaginas").asInt()).isZero();
+        assertThat(pagina.get("tamanho").asInt()).isEqualTo(100);
+    }
+
+    @ParameterizedTest
+    @MethodSource("parametrosInvalidosDeConsulta")
+    void rejeitaParametrosDeConsultaCom400SemAlterarDados(String campo, String valor) throws Exception {
+        criarConsumo("U", "A", "2026-09-02T09:00:00");
+        var antes = dadosDoTeste();
+        var parametros = parametrosConsulta();
+        if (valor == null) parametros.remove(campo);
+        else parametros.put(campo, valor);
+        assertErro(get("", parametros), 400);
+        assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    static Stream<Arguments> parametrosInvalidosDeConsulta() {
+        return Stream.of(Arguments.of("empresaId", null), Arguments.of("empresaId", " "),
+                Arguments.of("empresaId", "a".repeat(65)), Arguments.of("empresaId", "\0C"),
+                Arguments.of("inicio", null), Arguments.of("fim", null), Arguments.of("inicio", ""),
+                Arguments.of("inicio", "2026-02-30T08:00:00"),
+                Arguments.of("inicio", "2026-09-02T08:00:00Z"),
+                Arguments.of("inicio", "2026-09-02T08:00:00.123"),
+                Arguments.of("inicio", "2026-09-02T08:00:00.000"),
+                Arguments.of("inicio", "2026-09-02T08:00"),
+                Arguments.of("inicio", "+02026-09-02T08:00:00"),
+                Arguments.of("inicio", "0000-01-01T08:00:00"),
+                Arguments.of("fim", "+999999999-01-01T08:00:00"),
+                Arguments.of("fim", "2026-09-02T08:00:00"),
+                Arguments.of("fim", "2026-09-02T07:00:00"),
+                Arguments.of("fim", "2026-10-03T08:00:01"),
+                Arguments.of("pagina", "-1"), Arguments.of("pagina", "abc"),
+                Arguments.of("pagina", "1.5"), Arguments.of("pagina", "2147483648"),
+                Arguments.of("pagina", "2147483647"),
+                Arguments.of("tamanho", "0"), Arguments.of("tamanho", "101"));
+    }
+
+    @Test
+    void getPorIdExigeEmpresaEIdentificadorValidos() throws Exception {
+        assertErro(get("/" + id("U"), Map.of()), 400);
+        assertErro(get("/" + id("U"), Map.of("empresaId", " ")), 400);
+        assertErro(get("/" + "a".repeat(65), Map.of("empresaId", id("CA"))), 400);
+        assertErro(get("", Map.of("id", "", "empresaId", id("CA"))), 400);
+        assertThat(dadosDoTeste()).isEmpty();
+    }
+
+    @Test
+    void getRejeitaAcceptIncompativel() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta
+                        + "/api/v1/consumos-ia/" + id("U") + "?empresaId=" + id("CA")))
+                .timeout(Duration.ofSeconds(10)).header("Accept", "text/plain").GET().build();
+        assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(406);
+        assertThat(dadosDoTeste()).isEmpty();
+    }
+
+    private void criarConsumo(String sufixo, String grupo, String ocorridoEm) throws Exception {
+        var payload = payloadValido().put("id", id(sufixo)).put("ocorridoEm", ocorridoEm)
+                .put("empresaId", id("C" + grupo)).put("colaboradorId", id("E" + grupo))
+                .put("departamentoId", id("D" + grupo)).put("projetoId", id("P" + grupo))
+                .put("ferramentaId", id("T" + grupo)).put("modeloId", id("M" + grupo));
+        assertThat(post(payload).statusCode()).isEqualTo(201);
+    }
+
+    private java.util.List<Map<String, Object>> dadosDoTeste() {
+        return jdbcTemplate.queryForList("SELECT * FROM ai_usage_logs WHERE company_id IN (?, ?) ORDER BY usage_id",
+                id("CA"), id("CB"));
+    }
+
+    private Map<String, String> parametrosConsulta() {
+        var parametros = new LinkedHashMap<String, String>();
+        parametros.put("empresaId", id("CA"));
+        parametros.put("inicio", "2026-09-02T08:00:00");
+        parametros.put("fim", "2026-09-02T10:00:00");
+        return parametros;
+    }
+
+    private HttpResponse<String> get(String caminho, Map<String, String> parametros) throws Exception {
+        var query = parametros.entrySet().stream()
+                .map(item -> URLEncoder.encode(item.getKey(), StandardCharsets.UTF_8) + "="
+                        + URLEncoder.encode(item.getValue(), StandardCharsets.UTF_8))
+                .collect(java.util.stream.Collectors.joining("&"));
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/v1/consumos-ia"
+                        + caminho + (query.isEmpty() ? "" : "?" + query)))
+                .timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private ObjectNode payloadValido() {
         return json.createObjectNode()
                 .put("id", id("U")).put("ocorridoEm", "2026-09-02T10:15:00")
@@ -401,7 +587,7 @@ abstract class ConsumoIaEndpointContract {
         assertThat(corpo.get("status").asInt()).isEqualTo(status);
         assertThat(corpo.get("codigo").asString()).isNotBlank();
         assertThat(corpo.get("type").asString()).isEqualTo("about:blank");
-        assertThat(corpo.get("instance").asString()).isEqualTo("/api/v1/consumos-ia");
+        assertThat(corpo.get("instance").asString()).isEqualTo(resposta.request().uri().getPath());
         assertThat(resposta.body()).doesNotContain("ai_usage_logs", "org.hibernate", "INSERT INTO", "stackTrace",
                 "SEGREDO-NAO-DEVE-APARECER");
     }

@@ -1,6 +1,8 @@
 package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ConsultaConsumoIaInvalidaException;
+import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaInvalidoException;
 import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
 import espm.qsoftaigovernance.governanca.interfaces.ConsumoIaController;
@@ -23,6 +25,9 @@ import java.sql.SQLException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -79,7 +84,9 @@ class ConsumoIaExceptionHandlerTests {
     }
 
     private static MockMvc mvc(RuntimeException falha) {
-        return MockMvcBuilders.standaloneSetup(new ConsumoIaController(comando -> { throw falha; }),
+        var consulta = mock(ConsultarConsumoIaUseCase.class);
+        when(consulta.consultarPorId(anyString(), anyString())).thenThrow(falha);
+        return MockMvcBuilders.standaloneSetup(new ConsumoIaController(comando -> { throw falha; }, consulta),
                         new OutroController())
                 .setControllerAdvice(new ConsumoIaExceptionHandler(), new HttpExceptionHandler())
                 .build();
@@ -93,6 +100,27 @@ class ConsumoIaExceptionHandlerTests {
                 .andExpect(jsonPath("$.codigo").value(codigo))
                 .andReturn().getResponse();
         assertThat(resposta.getContentAsString()).doesNotContain("SEGREDO_INTERNO", "java.sql", "23502", "stackTrace");
+    }
+
+    @Test
+    void consultaInvalidaRetorna400SemExporParametro() throws Exception {
+        var resposta = mvc(new ConsultaConsumoIaInvalidaException(new IllegalArgumentException("SEGREDO_INTERNO")))
+                .perform(get("/api/v1/consumos-ia/U").param("empresaId", "C"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("CONSULTA_INVALIDA"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andReturn().getResponse();
+        assertThat(resposta.getContentAsString()).doesNotContain("SEGREDO_INTERNO");
+    }
+
+    @Test
+    void erroInesperadoDaConsultaContinua500() throws Exception {
+        var resposta = mvc(new IllegalArgumentException("SEGREDO_INTERNO"))
+                .perform(get("/api/v1/consumos-ia/U").param("empresaId", "C"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.codigo").value("ERRO_INTERNO"))
+                .andReturn().getResponse();
+        assertThat(resposta.getContentAsString()).doesNotContain("SEGREDO_INTERNO");
     }
 
     @RestController
