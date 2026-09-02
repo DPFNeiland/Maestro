@@ -1,0 +1,138 @@
+# POST de consumo de IA — T3.2
+
+## Escopo e segurança
+
+`POST /api/v1/consumos-ia` recebe **um registro** de metadados por requisição.
+O controller somente converte o DTO HTTP e chama `RegistrarConsumoIaUseCase`.
+Validação de negócio e transação continuam no serviço/domínio; o banco garante
+integridade das referências e unicidade do identificador.
+
+**Disponível somente para desenvolvimento/testes (`dev` ou `test`).** O perfil
+`dev` escuta em `127.0.0.1` por padrão. Não expor na rede, em proxy ou túnel.
+Não há autenticação implementada: `empresaId` no payload NÃO comprova autorização.
+Antes de publicar, integrar JWT/RBAC e extrair/validar o escopo organizacional
+no contexto autenticado, conforme a [ADR-005](../architecture/adr/ADR-005-autenticacao-jwt-rbac.md).
+Perfis que não incluem `dev` ou `test` não registram este controller.
+
+Não são adicionados endpoints GET, carga de CSV, cadastro de referências,
+cálculo de custos ou integração com provedores de IA nesta task.
+
+## Requisição
+
+- `Content-Type: application/json`
+- `Accept: application/json` (ou `*/*`)
+- Corpo: objeto JSON. Não enviar lista, prompts, respostas, conversas ou campos extras.
+- Campos desconhecidos, JSON malformado e números fracionários para contadores são rejeitados.
+- Use tipos JSON nativos: números sem aspas e identificadores como strings.
+
+| Campo | Tipo | Obrigatório | Regras |
+| --- | --- | --- | --- |
+| `id` | string | Sim | Chave da fonte; não vazia; máximo 64 caracteres; única globalmente. |
+| `ocorridoEm` | string | Sim | Data/hora local válida, exatamente `uuuu-MM-dd'T'HH:mm:ss`, sem fuso ou fração. Segue o `TIMESTAMP` do modelo atual; o produtor deve manter uma convenção de horário consistente. |
+| `colaboradorId` | string | Sim | Até 64 caracteres; colaborador existente na empresa informada. |
+| `empresaId` | string | Sim | Até 64 caracteres; empresa existente. Não é credencial de acesso. |
+| `departamentoId` | string | Sim | Até 64 caracteres; departamento existente na empresa informada. |
+| `ferramentaId` | string | Sim | Até 64 caracteres; ferramenta existente. |
+| `modeloId` | string | Sim | Até 64 caracteres; modelo existente e vinculado à ferramenta informada. |
+| `aplicacao` | string | Sim | Não vazia; até 150 caracteres. |
+| `quantidadeRequisicoes` | inteiro | Sim | De 0 a 2147483647. Zero é permitido pelo modelo atual. |
+| `tokensEntrada` | inteiro | Sim | De 0 a 9223372036854775807. |
+| `tokensSaida` | inteiro | Sim | De 0 a 9223372036854775807. |
+| `latenciaMs` | número | Não | `null` ou entre 0 e 999999999.999, sem perda ao representar com 3 casas decimais. `-1` não é aceito no endpoint. |
+| `status` | string | Sim | `success`, `error`, `rate_limited` ou `timeout`; normalizado para minúsculas. |
+| `projetoId` | string | Não | Até 64 caracteres; se informado, deve existir na empresa. |
+| `centroCusto` | string | Não | Até 100 caracteres. |
+
+Textos têm espaços externos removidos. `projetoId` e `centroCusto` vazios são
+normalizados para `null`. Campos opcionais podem ser omitidos ou enviados como `null`.
+Os sentinelas da exportação tratada devem ser normalizados na futura ingestão,
+não enviados como valores de negócio a este endpoint.
+
+## Exemplo de execução local
+
+Configure o PostgreSQL conforme o [guia de conexão](../database/postgresql-connection.md)
+e inicie o backend a partir de `backend`:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Em outro terminal, substitua os identificadores abaixo por referências existentes
+e compatíveis no seu banco. A task não carrega automaticamente os CSVs.
+
+```powershell
+$payload = @{
+    id = "USAGE-EXEMPLO-001"
+    ocorridoEm = "2026-09-02T10:15:00"
+    colaboradorId = "EMP-001"
+    empresaId = "COMP-001"
+    departamentoId = "DEP-001"
+    ferramentaId = "TOOL-001"
+    modeloId = "MODEL-001"
+    aplicacao = "Extensao VSCode"
+    quantidadeRequisicoes = 1
+    tokensEntrada = 120
+    tokensSaida = 80
+    latenciaMs = 250.125
+    status = "success"
+    projetoId = $null
+    centroCusto = $null
+} | ConvertTo-Json
+
+Invoke-WebRequest -UseBasicParsing -Method Post `
+    -Uri "http://127.0.0.1:8080/api/v1/consumos-ia" `
+    -ContentType "application/json; charset=utf-8" `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+```
+
+## Resposta e erros
+
+| HTTP | Resultado | Persistência |
+| --- | --- | --- |
+| `201 Created` | JSON com os mesmos 15 campos do contrato, já normalizados. | Um registro gravado em `ai_usage_logs` e transação concluída. |
+| `400 Bad Request` | Corpo ausente/malformado, campo obrigatório ausente, tipo errado, status ou limite inválido. | Nenhuma gravação. |
+| `409 Conflict` | Identificador já registrado (`CONSUMO_DUPLICADO`). | Não duplica nem modifica o registro existente. |
+| `422 Unprocessable Content` | Referências inexistentes ou incompatíveis (`REFERENCIAS_INVALIDAS`). | Transação revertida. |
+| `415 Unsupported Media Type` | Corpo não enviado como JSON. | Nenhuma gravação. |
+| `406 Not Acceptable` | Cliente não aceita JSON. | Nenhuma gravação. |
+
+O POST não atualiza registros existentes. Reenvios com o mesmo `id` retornam `409`,
+mesmo com corpo idêntico. O cliente deve preservar a chave de origem para evitar
+duplicar um evento com IDs diferentes. Não há GET nesta task; por isso não é
+publicado um cabeçalho `Location` apontando para uma rota de consulta inexistente.
+
+Erros tratados usam `application/problem+json`, com `type`, `title`, `status`,
+`detail`, `instance` e `codigo`. Exemplo:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Já existe um consumo com esse identificador. O registro existente não foi alterado.",
+  "instance": "/api/v1/consumos-ia",
+  "codigo": "CONSUMO_DUPLICADO"
+}
+```
+
+Erros de entrada não retornam SQL, stack traces nem valores rejeitados.
+Falhas inesperadas de infraestrutura continuam sendo erros do servidor (`5xx`),
+não são convertidas em validação de negócio.
+
+## Testes automatizados
+
+A partir de `backend`:
+
+```powershell
+.\mvnw.cmd clean verify
+.\mvnw.cmd -Ppostgres-integration verify
+```
+
+`ConsumoIaEndpointTests` executa requisições HTTP reais em porta aleatória com H2,
+sem substituir o serviço/repositório por mocks. `ConsumoIaEndpointPostgreSqlIT`
+executa o mesmo contrato sobre PostgreSQL no perfil `dev`, incluindo confirmação
+da gravação e ausência de alterações após rejeições. Os testes criam referências
+com IDs próprios e removem somente esses dados ao final.
+
+O fluxo HTTP é executado fora de uma transação de teste para verificar o commit/rollback
+real da camada de serviço. Os testes anteriores de regras e arquitetura permanecem ativos.
