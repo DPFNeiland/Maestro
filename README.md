@@ -144,6 +144,9 @@ A organização executável dos pacotes, as responsabilidades das camadas e as r
 
 As entidades JPA, os relacionamentos, as restrições e o procedimento de validação do PostgreSQL estão documentados em [Modelo ORM e esquema físico do MVP](docs/database/orm-schema.md).
 
+As convenções da exportação tratada, os valores ausentes e as regras para importação
+estão definidos no [Contrato da base definitiva](docs/database/definitive-dataset-contract.md).
+
 > Stack atual do backend: Java 25, Spring Boot 4.1.1, Spring Modulith 2.1.1 e Maven 3.9.12 por meio do Maven Wrapper.
 
 ## Entregáveis do semestre

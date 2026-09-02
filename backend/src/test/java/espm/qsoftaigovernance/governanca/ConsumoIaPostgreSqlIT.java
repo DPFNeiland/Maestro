@@ -1,8 +1,11 @@
 package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
+import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,11 +14,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("dev")
@@ -33,6 +36,9 @@ class ConsumoIaPostgreSqlIT {
 
     @Autowired
     private ConsultarConsumoIaUseCase consultarConsumo;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Test
     void persisteEConsultaConsumoPaginadoNoPostgreSql() throws Exception {
@@ -76,7 +82,7 @@ class ConsumoIaPostgreSqlIT {
                 ) VALUES (?, ?, ?, 'Família PG', 0.01000000, 0.02000000)
                 """, modeloId, ferramentaId, "Modelo " + sufixo);
 
-        registrarConsumo.registrar(new RegistrarConsumoIaCommand(
+        var comando = new RegistrarConsumoIaCommand(
                 consumoId,
                 ocorridoEm,
                 colaboradorId,
@@ -88,11 +94,12 @@ class ConsumoIaPostgreSqlIT {
                 1,
                 120L,
                 80L,
-                new BigDecimal("19.875"),
-                "success",
                 null,
-                "CC-PG"
-        ));
+                "error",
+                null,
+                null
+        );
+        registrarConsumo.registrar(comando);
 
         var pagina = consultarConsumo.consultarPorEmpresaEPeriodo(
                 empresaId,
@@ -105,9 +112,15 @@ class ConsumoIaPostgreSqlIT {
         assertThat(pagina.itens()).singleElement()
                 .satisfies(consumo -> {
                     assertThat(consumo.id()).isEqualTo(consumoId);
-                    assertThat(consumo.status()).isEqualTo("success");
-                    assertThat(consumo.latenciaMs()).isEqualByComparingTo("19.875");
+                    assertThat(consumo.status()).isEqualTo("error");
+                    assertThat(consumo.latenciaMs()).isNull();
+                    assertThat(consumo.centroCusto()).isNull();
                 });
         assertThat(pagina.totalElementos()).isOne();
+
+        entityManager.clear();
+        assertThatThrownBy(() -> registrarConsumo.registrar(comando))
+                .isInstanceOf(ConsumoIaDuplicadoException.class)
+                .hasMessage("Já existe um consumo de IA com o identificador " + consumoId);
     }
 }

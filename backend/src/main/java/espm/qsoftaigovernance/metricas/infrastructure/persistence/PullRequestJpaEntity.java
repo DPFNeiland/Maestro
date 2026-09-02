@@ -43,7 +43,7 @@ public class PullRequestJpaEntity {
     @Column(name = "deletions", nullable = false)
     private Integer remocoes;
 
-    @Column(name = "review_count", nullable = false, precision = 10, scale = 2)
+    @Column(name = "review_count", precision = 10, scale = 2)
     private BigDecimal quantidadeRevisoes;
 
     protected PullRequestJpaEntity() {
