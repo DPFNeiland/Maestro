@@ -1,0 +1,23 @@
+name: qsoft-ai-governance
+
+# Ambiente local descartável. A infraestrutura dos demais ambientes deve
+# provisionar uma credencial de aplicação com privilégios mínimos.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-qsoft_ai_governance}
+      POSTGRES_USER: ${DB_USERNAME:?Defina DB_USERNAME no arquivo .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

@@ -216,6 +216,7 @@ docs(arquitetura): registrar decisão do gateway de IA
 - JDK 25 instalado e disponível no `PATH` ou configurado em `JAVA_HOME`.
 - Acesso à internet na primeira execução para baixar o Maven 3.9.12 e as dependências.
 - Não é necessário instalar Maven globalmente: utilize o wrapper versionado no repositório.
+- PostgreSQL 17 instalado localmente ou Docker com suporte a Compose para executar a aplicação no perfil `dev`.
 
 Confirme a versão do Java:
 
@@ -252,31 +253,53 @@ Para executar somente os testes:
 .\mvnw.cmd test
 ```
 
+### PostgreSQL para desenvolvimento
+
+Na raiz do repositório, crie o arquivo local de configuração do backend e defina uma senha:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+docker compose --env-file backend/.env up -d postgres
+```
+
+O único local adotado para o arquivo é `backend/.env`. O backend encontra esse mesmo arquivo quando é iniciado pela raiz do repositório ou pelo diretório `backend`. Variáveis configuradas no sistema operacional ou na IDE têm precedência.
+
+O procedimento completo, incluindo PostgreSQL instalado localmente, validação e solução de problemas, está em [PostgreSQL — configuração e validação da conexão](docs/database/postgresql-connection.md).
+
 ### Inicialização da aplicação
 
 No Windows:
 
 ```powershell
+cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
 No Linux ou macOS:
 
 ```bash
+cd backend
 ./mvnw spring-boot:run
 ```
 
 Após a mensagem `Started QsoftAiGovernanceApplication`, consulte o endpoint de saúde em [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health). Encerre a aplicação com `Ctrl+C`.
 
-Também é possível executar o JAR gerado:
+Também é possível executar o JAR gerado a partir da raiz:
 
 ```powershell
-java -jar target/qsoft-ai-governance.jar
+java -jar backend/target/qsoft-ai-governance.jar
 ```
 
-O perfil inicial utiliza H2 em memória e não exige credenciais ou configuração externa de banco. A configuração do PostgreSQL será realizada na task específica de persistência.
+O perfil padrão `dev` utiliza PostgreSQL e executa as migrations Flyway na inicialização. Os testes comuns utilizam H2 no perfil `test`.
 
-Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas um `.env.example` sem valores sensíveis.
+Para comprovar conexão, persistência e consulta no PostgreSQL real:
+
+```powershell
+cd backend
+.\mvnw.cmd -Ppostgres-integration verify
+```
+
+Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas `backend/.env.example` sem valores sensíveis.
 
 ## Segurança e privacidade
 
