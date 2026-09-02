@@ -48,6 +48,10 @@ normalizados para `null`. Campos opcionais podem ser omitidos ou enviados como `
 Os sentinelas da exportação tratada devem ser normalizados na futura ingestão,
 não enviados como valores de negócio a este endpoint.
 
+Notação científica é aceita quando representa uma latência válida (por exemplo, `1e2`).
+O domínio verifica magnitude e escala significativa antes de normalizar para três casas,
+evitando expandir expoentes extremos. Zeros finais e representações de zero continuam válidos.
+
 ## Exemplo de execução local
 
 Configure o PostgreSQL conforme o [guia de conexão](../database/postgresql-connection.md)
@@ -95,6 +99,7 @@ Invoke-WebRequest -UseBasicParsing -Method Post `
 | `422 Unprocessable Content` | Referências inexistentes ou incompatíveis (`REFERENCIAS_INVALIDAS`). | Transação revertida. |
 | `415 Unsupported Media Type` | Corpo não enviado como JSON. | Nenhuma gravação. |
 | `406 Not Acceptable` | Cliente não aceita JSON. | Nenhuma gravação. |
+| `500 Internal Server Error` | Falha interna, sem detalhes técnicos na resposta (`ERRO_INTERNO`). | Não presumir ausência de gravação: uma falha de serialização pode ocorrer após o commit. |
 
 O POST não atualiza registros existentes. Reenvios com o mesmo `id` retornam `409`,
 mesmo com corpo idêntico. O cliente deve preservar a chave de origem para evitar
@@ -118,6 +123,25 @@ Erros tratados usam `application/problem+json`, com `type`, `title`, `status`,
 Erros de entrada não retornam SQL, stack traces nem valores rejeitados.
 Falhas inesperadas de infraestrutura continuam sendo erros do servidor (`5xx`),
 não são convertidas em validação de negócio.
+Somente violações de chave estrangeira reconhecidas pelo adaptador geram
+`REFERENCIAS_INVALIDAS`; falhas de `NOT NULL`, conexão ou outras restrições não
+são automaticamente classificadas como referências inválidas.
+
+Quando a validação do payload identifica campos obrigatórios inválidos, o problema
+inclui `erros`, sem os valores recebidos. Exemplo desse atributo:
+
+```json
+{
+  "erros": [
+    {"campo": "empresaId", "mensagem": "Campo obrigatório; não pode ser nulo ou vazio."}
+  ]
+}
+```
+
+Erros de JSON malformado ou regras do domínio podem não ter um campo identificado
+e continuam usando a mensagem segura geral. O handler HTTP geral não contém códigos
+de consumo; a tradução dos erros de negócio é restrita ao controller deste endpoint
+e aos mesmos perfis locais em que ele é registrado.
 
 ## Testes automatizados
 
@@ -136,3 +160,6 @@ com IDs próprios e removem somente esses dados ao final.
 
 O fluxo HTTP é executado fora de uma transação de teste para verificar o commit/rollback
 real da camada de serviço. Os testes anteriores de regras e arquitetura permanecem ativos.
+As regressões cobrem também expoentes extremos, concorrência de duas gravações com
+o mesmo ID, campos obrigatórios na resposta e separação entre falhas internas,
+violações de chave estrangeira e erros de outros controllers.

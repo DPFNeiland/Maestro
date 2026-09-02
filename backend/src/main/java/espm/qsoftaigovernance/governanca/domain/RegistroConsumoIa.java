@@ -189,21 +189,16 @@ public final class RegistroConsumoIa {
             throw new IllegalArgumentException("A latência não pode ser negativa");
         }
 
-        final BigDecimal normalizado;
-        try {
-            normalizado = valor.setScale(3, RoundingMode.UNNECESSARY);
-        } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException(
-                    "A latência deve possuir no máximo 3 casas decimais",
-                    exception
-            );
+        // Evita expandir expoentes positivos antes de rejeitar valores fora do limite.
+        if (valor.compareTo(LATENCIA_MAXIMA_MS) > 0) {
+            throw new IllegalArgumentException("A latência deve ser menor ou igual a 999999999.999 ms");
         }
 
-        if (normalizado.compareTo(LATENCIA_MAXIMA_MS) > 0) {
-            throw new IllegalArgumentException(
-                    "A latência deve ser menor ou igual a 999999999.999 ms"
-            );
+        // Zero e zeros finais não exigem divisões por potências enormes de dez.
+        var significativo = valor.stripTrailingZeros();
+        if (significativo.scale() > 3) {
+            throw new IllegalArgumentException("A latência deve possuir no máximo 3 casas decimais");
         }
-        return normalizado;
+        return significativo.setScale(3, RoundingMode.UNNECESSARY);
     }
 }
