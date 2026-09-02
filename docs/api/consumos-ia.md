@@ -28,7 +28,7 @@ cálculo de custos ou integração com provedores de IA nesta task.
 | Campo | Tipo | Obrigatório | Regras |
 | --- | --- | --- | --- |
 | `id` | string | Sim | Chave da fonte; não vazia; máximo 64 caracteres; única globalmente. |
-| `ocorridoEm` | string | Sim | Data/hora local válida, exatamente `uuuu-MM-dd'T'HH:mm:ss`, sem fuso ou fração. Segue o `TIMESTAMP` do modelo atual; o produtor deve manter uma convenção de horário consistente. |
+| `ocorridoEm` | string | Sim | Data/hora local válida, exatamente `uuuu-MM-dd'T'HH:mm:ss`, ano de `0001` a `9999`, sem fuso ou fração. Segue o `TIMESTAMP` do modelo atual; o produtor deve manter uma convenção de horário consistente. |
 | `colaboradorId` | string | Sim | Até 64 caracteres; colaborador existente na empresa informada. |
 | `empresaId` | string | Sim | Até 64 caracteres; empresa existente. Não é credencial de acesso. |
 | `departamentoId` | string | Sim | Até 64 caracteres; departamento existente na empresa informada. |
@@ -47,6 +47,22 @@ Textos têm espaços externos removidos. `projetoId` e `centroCusto` vazios são
 normalizados para `null`. Campos opcionais podem ser omitidos ou enviados como `null`.
 Os sentinelas da exportação tratada devem ser normalizados na futura ingestão,
 não enviados como valores de negócio a este endpoint.
+
+Todos os campos textuais, inclusive identificadores, status e opcionais, devem conter
+Unicode válido e não podem conter NUL (`U+0000`). A validação ocorre antes de remover
+espaços externos: NUL nas bordas também é rejeitado, não descartado silenciosamente.
+Surrogates isolados são rejeitados; acentos, caracteres combinantes e pares válidos
+(como emojis) são preservados. Entradas incompatíveis retornam `400 CONSUMO_INVALIDO`
+antes da gravação, sem substituição por `?`.
+
+A faixa de `ocorridoEm` vai de `0001-01-01T00:00:00` a `9999-12-31T23:59:59`, inclusive.
+É uma restrição técnica do contrato de ano com quatro dígitos, compatível com Java e
+PostgreSQL, não uma regra de idade do evento: datas futuras dentro da faixa continuam
+permitidas. Datas fora dela retornam `400 CONSUMO_INVALIDO`, sem gravação.
+O campo `ocorridoEm` usa o [mapeamento JDBC direto de `LocalDateTime` do Hibernate](https://docs.hibernate.org/orm/7.4/javadocs/org/hibernate/type/SqlTypes.html#LOCAL_DATE_TIME),
+mantendo a coluna `TIMESTAMP` existente. Isso evita conversões intermediárias por
+`java.sql.Timestamp`/fuso local que poderiam alterar datas históricas ou horários
+de transição de horário de verão. Não há conversão para UTC neste contrato local.
 
 Notação científica é aceita quando representa uma latência válida (por exemplo, `1e2`).
 O domínio verifica magnitude e escala significativa antes de normalizar para três casas,
@@ -163,3 +179,8 @@ real da camada de serviço. Os testes anteriores de regras e arquitetura permane
 As regressões cobrem também expoentes extremos, concorrência de duas gravações com
 o mesmo ID, campos obrigatórios na resposta e separação entre falhas internas,
 violações de chave estrangeira e erros de outros controllers.
+Também cobrem NUL e Unicode malformado em todos os campos textuais, preservação de
+acentos/emojis no banco e na resposta, rejeição de datas fora do contrato e gravação
+nos dois limites válidos, incluindo leitura pelo serviço sem alteração de data/hora.
+Testes isolados garantem que essas entradas inválidas não
+chegam ao repositório.

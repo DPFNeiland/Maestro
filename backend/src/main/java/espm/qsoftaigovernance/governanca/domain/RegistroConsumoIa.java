@@ -48,6 +48,10 @@ public final class RegistroConsumoIa {
         if (ocorridoEm == null) {
             throw new IllegalArgumentException("A data e hora do consumo são obrigatórias");
         }
+        // Faixa do contrato (ano de quatro dígitos), compatível com a persistência.
+        if (ocorridoEm.getYear() < 1 || ocorridoEm.getYear() > 9999) {
+            throw new IllegalArgumentException("O ano do consumo deve estar entre 0001 e 9999");
+        }
 
         this.id = id;
         this.ocorridoEm = ocorridoEm;
@@ -136,6 +140,7 @@ public final class RegistroConsumoIa {
         if (valor == null) {
             throw new IllegalArgumentException("O identificador ou valor de " + campo + " é obrigatório");
         }
+        TextoConsumoIa.validar(valor);
         var normalizado = valor.trim();
         if (normalizado.isEmpty()) {
             throw new IllegalArgumentException("O identificador ou valor de " + campo + " não pode ser vazio");
@@ -149,7 +154,11 @@ public final class RegistroConsumoIa {
     }
 
     private static String normalizarOpcional(String valor, String campo, int tamanhoMaximo) {
-        if (valor == null || valor.isBlank()) {
+        if (valor == null) {
+            return null;
+        }
+        TextoConsumoIa.validar(valor);
+        if (valor.isBlank()) {
             return null;
         }
         var normalizado = valor.trim();

@@ -1,5 +1,6 @@
 package espm.qsoftaigovernance.governanca;
 
+import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ abstract class ConsumoIaEndpointContract {
     @Autowired
     private JsonMapper json;
 
+    @Autowired
+    private ConsultarConsumoIaUseCase consultarConsumo;
+
     private String prefixo;
 
     @BeforeEach
@@ -79,7 +83,8 @@ abstract class ConsumoIaEndpointContract {
 
     @AfterEach
     void removerSomenteOsDadosDoTeste() {
-        jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE usage_id = ?", id("U"));
+        // Inclui eventuais IDs alterados por uma regressão de validação, só da empresa deste teste.
+        jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE company_id = ?", id("CA"));
         for (var grupo : new String[]{"A", "B"}) {
             jdbcTemplate.update("DELETE FROM ai_models WHERE model_id = ?", id("M" + grupo));
             jdbcTemplate.update("DELETE FROM ai_tools WHERE ai_tool_id = ?", id("T" + grupo));
@@ -209,6 +214,63 @@ abstract class ConsumoIaEndpointContract {
         assertErro(resposta, 400);
         assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("CONSUMO_INVALIDO");
         assertThat(quantidadeGravada()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"id", "colaboradorId", "empresaId", "departamentoId", "ferramentaId",
+            "modeloId", "aplicacao", "status", "projetoId", "centroCusto"})
+    void rejeitaNulEUnicodeMalformadoEmTodosOsTextos(String campo) throws Exception {
+        var payload = payloadValido();
+        var original = payload.get(campo).asString();
+        payload.put(campo, "__TEXTO_REVIEW__");
+        var corpo = json.writeValueAsString(payload);
+        // Escapes JSON brutos: o cliente de teste não pode substituir o surrogate antes do envio.
+        for (var textoJson : java.util.List.of("\\u0000" + original, original + "\\u0000", "VS\\u0000Code",
+                "\\u0000", "VS\\uD800Code", "VS\\uDC00Code", original + "\\uD800",
+                "\\uD800\\uD800", "\\uDC00\\uD800")) {
+            var resposta = enviar(corpo.replace("__TEXTO_REVIEW__", textoJson), "application/json", "application/json");
+            assertErro(resposta, 400);
+            assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("CONSUMO_INVALIDO");
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ai_usage_logs WHERE company_id = ?",
+                    Integer.class, id("CA"))).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-9999-01-01T10:15:00", "+999999999-01-01T10:15:00",
+            "0000-12-31T23:59:59", "+10000-01-01T00:00:00"})
+    void rejeitaDatasForaDoContratoSemGravar(String data) throws Exception {
+        var resposta = post(payloadValido().put("ocorridoEm", data));
+        assertErro(resposta, 400);
+        assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("CONSUMO_INVALIDO");
+        assertThat(quantidadeGravada()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0001-01-01T00:00:00", "9999-12-31T23:59:59", "2030-01-01T12:00:00",
+            "1500-03-01T12:00:00", "2018-11-04T00:30:00"})
+    void persisteDatasValidasIncluindoLimitesEFuturo(String data) throws Exception {
+        var resposta = post(payloadValido().put("ocorridoEm", data));
+        assertThat(resposta.statusCode()).isEqualTo(201);
+        assertThat(json.readTree(resposta.body()).get("ocorridoEm").asString()).isEqualTo(data);
+        assertThat(jdbcTemplate.queryForObject("SELECT occurred_at FROM ai_usage_logs WHERE usage_id = ?",
+                java.time.LocalDateTime.class, id("U"))).isEqualTo(java.time.LocalDateTime.parse(data));
+        assertThat(consultarConsumo.consultarPorId(id("CA"), id("U")).orElseThrow().ocorridoEm())
+                .isEqualTo(java.time.LocalDateTime.parse(data));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Extensão ação", "VSCode \uD83D\uDE80", "ação e\u0301 \uD83D\uDC69\u200D\uD83D\uDCBB"})
+    void preservaUnicodeValidoNaRespostaENoBanco(String texto) throws Exception {
+        var resposta = post(payloadValido().put("aplicacao", texto).put("centroCusto", texto));
+        assertThat(resposta.statusCode()).isEqualTo(201);
+        var corpo = json.readTree(resposta.body());
+        assertThat(corpo.get("aplicacao").asString()).isEqualTo(texto);
+        assertThat(corpo.get("centroCusto").asString()).isEqualTo(texto);
+        var registro = jdbcTemplate.queryForMap("SELECT application, cost_center FROM ai_usage_logs WHERE usage_id = ?",
+                id("U"));
+        assertThat(registro.get("application")).isEqualTo(texto);
+        assertThat(registro.get("cost_center")).isEqualTo(texto);
     }
 
     @ParameterizedTest
