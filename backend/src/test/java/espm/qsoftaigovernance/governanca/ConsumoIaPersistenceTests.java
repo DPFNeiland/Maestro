@@ -91,6 +91,23 @@ class ConsumoIaPersistenceTests {
                 null,
                 "CC-T31"
         ));
+        registrarConsumo.registrar(new RegistrarConsumoIaCommand(
+                "T31-U02",
+                OCORRIDO_EM.plusHours(1),
+                "T31-E01",
+                "T31-C01",
+                "T31-D01",
+                "T31-T01",
+                "T31-M01",
+                "Extensão VSCode",
+                2,
+                100L,
+                200L,
+                new BigDecimal("20.125"),
+                "error",
+                null,
+                "CC-T31"
+        ));
 
         entityManager.flush();
         entityManager.clear();
@@ -99,16 +116,28 @@ class ConsumoIaPersistenceTests {
         var porPeriodo = consultarConsumo.consultarPorEmpresaEPeriodo(
                 "T31-C01",
                 OCORRIDO_EM.minusDays(1),
-                OCORRIDO_EM.plusDays(1)
+                OCORRIDO_EM.plusDays(1),
+                0,
+                1
+        );
+        var segundaPagina = consultarConsumo.consultarPorEmpresaEPeriodo(
+                "T31-C01",
+                OCORRIDO_EM.minusDays(1),
+                OCORRIDO_EM.plusDays(1),
+                1,
+                1
         );
 
         assertThat(porId).isPresent();
         assertThat(porId.orElseThrow().tokensSaida()).isEqualTo(3_433L);
         assertThat(consultarConsumo.consultarPorId("OUTRA-EMPRESA", "T31-U01")).isEmpty();
-        assertThat(porPeriodo).extracting("id").containsExactly("T31-U01");
+        assertThat(porPeriodo.itens()).extracting("id").containsExactly("T31-U01");
+        assertThat(porPeriodo.totalElementos()).isEqualTo(2);
+        assertThat(porPeriodo.totalPaginas()).isEqualTo(2);
+        assertThat(segundaPagina.itens()).extracting("id").containsExactly("T31-U02");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = 'T31-U01'",
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id IN ('T31-U01', 'T31-U02')",
                 Integer.class
-        )).isOne();
+        )).isEqualTo(2);
     }
 }

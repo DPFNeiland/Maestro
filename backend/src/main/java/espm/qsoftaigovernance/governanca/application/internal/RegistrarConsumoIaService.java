@@ -6,6 +6,7 @@ import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
+import espm.qsoftaigovernance.governanca.domain.StatusConsumoIa;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +42,7 @@ public class RegistrarConsumoIaService implements RegistrarConsumoIaUseCase {
                 comando.tokensEntrada(),
                 comando.tokensSaida(),
                 comando.latenciaMs(),
-                comando.status(),
+                StatusConsumoIa.de(comando.status()),
                 comando.projetoId(),
                 comando.centroCusto()
         );
