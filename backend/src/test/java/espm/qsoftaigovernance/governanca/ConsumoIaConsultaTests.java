@@ -69,7 +69,13 @@ class ConsumoIaConsultaTests {
                 Arguments.of(INICIO, INICIO), Arguments.of(INICIO, INICIO.minusSeconds(1)),
                 Arguments.of(INICIO, INICIO.plusDays(31).plusNanos(1)),
                 Arguments.of(LocalDateTime.MIN, INICIO), Arguments.of(INICIO, LocalDateTime.MAX),
-                Arguments.of(INICIO.withYear(0), INICIO.withYear(0).plusDays(1)));
+                Arguments.of(INICIO.withYear(0), INICIO.withYear(0).plusDays(1)),
+                Arguments.of(LocalDateTime.of(9999, 12, 31, 23, 59, 59),
+                        LocalDateTime.of(10000, 1, 1, 0, 0).plusNanos(1)),
+                Arguments.of(LocalDateTime.of(10000, 1, 1, 0, 0),
+                        LocalDateTime.of(10000, 1, 1, 0, 0).plusSeconds(1)),
+                Arguments.of(LocalDateTime.of(9999, 11, 30, 23, 59, 59),
+                        LocalDateTime.of(10000, 1, 1, 0, 0)));
     }
 
     @ParameterizedTest
@@ -95,6 +101,18 @@ class ConsumoIaConsultaTests {
         assertThat(service.consultarPorId(" C ", " U ")).isEmpty();
         verify(repository).buscarPorEmpresaEPeriodo("C", INICIO, fim, 0, 100);
         verify(repository).buscarPorIdEEmpresa(new RegistroConsumoIaId("U"), "C");
+    }
+
+    @Test
+    void aceitaFimExclusivoAposUltimoSegundoPermitidoNaGravacao() {
+        var repository = mock(RegistroConsumoIaRepository.class);
+        var inicio = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+        var fim = LocalDateTime.of(10000, 1, 1, 0, 0);
+        when(repository.buscarPorEmpresaEPeriodo("C", inicio, fim, 0, 20))
+                .thenReturn(new PaginaRegistroConsumoIa(List.of(), 0, 20, 0, 0));
+        assertThat(new ConsultarConsumoIaService(repository)
+                .consultarPorEmpresaEPeriodo("C", inicio, fim, 0, 20).itens()).isEmpty();
+        verify(repository).buscarPorEmpresaEPeriodo("C", inicio, fim, 0, 20);
     }
 
     @Test

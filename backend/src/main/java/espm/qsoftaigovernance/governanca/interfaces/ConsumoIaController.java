@@ -90,7 +90,10 @@ public class ConsumoIaController {
             @Override
             public void setAsText(String texto) {
                 try {
-                    setValue(LocalDateTime.parse(texto, FORMATO_DATA_CONSULTA));
+                    // Única representação de ano expandido prevista no contrato, somente para fim.
+                    var formato = "fim".equals(binder.getObjectName()) && "+10000-01-01T00:00:00".equals(texto)
+                            ? DateTimeFormatter.ISO_LOCAL_DATE_TIME : FORMATO_DATA_CONSULTA;
+                    setValue(LocalDateTime.parse(texto, formato));
                 } catch (DateTimeParseException ex) {
                     throw new IllegalArgumentException("Data deve seguir o formato uuuu-MM-dd'T'HH:mm:ss", ex);
                 }

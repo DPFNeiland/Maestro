@@ -21,6 +21,7 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
 
     private static final int TAMANHO_MAXIMO_EMPRESA_ID = 64;
     private static final int TAMANHO_MAXIMO_PAGINA = 100;
+    private static final LocalDateTime FIM_MAXIMO_EXCLUSIVO = LocalDateTime.of(10000, 1, 1, 0, 0);
 
     private final RegistroConsumoIaRepository repository;
 
@@ -105,9 +106,12 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         if (fimExclusivo == null) {
             throw new IllegalArgumentException("O fim do período é obrigatório");
         }
-        if (inicioInclusivo.getYear() < 1 || inicioInclusivo.getYear() > 9999
-                || fimExclusivo.getYear() < 1 || fimExclusivo.getYear() > 9999) {
-            throw new IllegalArgumentException("Os anos do período devem estar entre 0001 e 9999");
+        if (inicioInclusivo.getYear() < 1 || inicioInclusivo.getYear() > 9999) {
+            throw new IllegalArgumentException("O ano do início deve estar entre 0001 e 9999");
+        }
+        // O limite exclusivo permite consultar o último segundo aceito na gravação.
+        if (fimExclusivo.getYear() < 1 || fimExclusivo.isAfter(FIM_MAXIMO_EXCLUSIVO)) {
+            throw new IllegalArgumentException("O fim deve estar entre 0001-01-01T00:00:00 e +10000-01-01T00:00:00");
         }
         if (!inicioInclusivo.isBefore(fimExclusivo)) {
             throw new IllegalArgumentException("O início do período deve ser anterior ao fim");
