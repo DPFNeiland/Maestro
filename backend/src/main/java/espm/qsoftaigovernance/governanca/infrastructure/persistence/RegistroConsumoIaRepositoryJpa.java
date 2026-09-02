@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.governanca.infrastructure.persistence;
 
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
 import espm.qsoftaigovernance.governanca.application.spi.PaginaRegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
@@ -36,7 +37,8 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
     }
 
     @Override
-    public RegistroConsumoIa salvar(RegistroConsumoIa registro) throws ConsumoIaDuplicadoException {
+    public RegistroConsumoIa salvar(RegistroConsumoIa registro)
+            throws ConsumoIaDuplicadoException, ReferenciaConsumoIaInvalidaException {
         Objects.requireNonNull(registro, "O registro de consumo é obrigatório");
 
         var ferramenta = entityManager.getReference(
@@ -72,8 +74,12 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
         } catch (EntityExistsException exception) {
             throw new ConsumoIaDuplicadoException(registro.id().valor(), exception);
         } catch (PersistenceException exception) {
-            if (possuiSqlStateDeUnicidade(exception)) {
+            if (possuiSqlState(exception, "23505")) {
                 throw new ConsumoIaDuplicadoException(registro.id().valor(), exception);
+            }
+            // Chave estrangeira: PostgreSQL e H2, respectivamente. Outras falhas não são 422.
+            if (possuiSqlState(exception, "23503", "23506")) {
+                throw new ReferenciaConsumoIaInvalidaException(exception);
             }
             throw exception;
         }
@@ -139,11 +145,14 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
         );
     }
 
-    private static boolean possuiSqlStateDeUnicidade(Throwable exception) {
+    private static boolean possuiSqlState(Throwable exception, String... codigos) {
         for (var causa = exception; causa != null; causa = causa.getCause()) {
-            if (causa instanceof SQLException sqlException
-                    && "23505".equals(sqlException.getSQLState())) {
-                return true;
+            if (causa instanceof SQLException sqlException) {
+                for (var codigo : codigos) {
+                    if (codigo.equals(sqlException.getSQLState())) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
