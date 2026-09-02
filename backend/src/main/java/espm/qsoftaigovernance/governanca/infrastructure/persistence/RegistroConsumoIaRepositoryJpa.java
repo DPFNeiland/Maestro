@@ -1,13 +1,15 @@
 package espm.qsoftaigovernance.governanca.infrastructure.persistence;
 
+import espm.qsoftaigovernance.governanca.application.spi.PaginaRegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
+import espm.qsoftaigovernance.governanca.domain.StatusConsumoIa;
 import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -55,7 +57,7 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
                 registro.tokensEntrada(),
                 registro.tokensSaida(),
                 registro.latenciaMs(),
-                registro.status(),
+                registro.status().codigo(),
                 registro.projetoId(),
                 registro.centroCusto()
         );
@@ -83,19 +85,31 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
     }
 
     @Override
-    public List<RegistroConsumoIa> buscarPorEmpresaEPeriodo(
+    public PaginaRegistroConsumoIa buscarPorEmpresaEPeriodo(
             String empresaId,
             LocalDateTime inicioInclusivo,
-            LocalDateTime fimExclusivo
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
     ) {
-        return springDataRepository
-                .buscarPorEmpresaEPeriodo(
-                        empresaId,
-                        inicioInclusivo,
-                        fimExclusivo
-                ).stream()
+        var resultado = springDataRepository.buscarPorEmpresaEPeriodo(
+                empresaId,
+                inicioInclusivo,
+                fimExclusivo,
+                PageRequest.of(pagina, tamanho)
+        );
+
+        var itens = resultado.getContent().stream()
                 .map(RegistroConsumoIaRepositoryJpa::mapear)
                 .toList();
+
+        return new PaginaRegistroConsumoIa(
+                itens,
+                resultado.getNumber(),
+                resultado.getSize(),
+                resultado.getTotalElements(),
+                resultado.getTotalPages()
+        );
     }
 
     private static RegistroConsumoIa mapear(RegistroUsoIaJpaEntity entidade) {
@@ -112,7 +126,7 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
                 entidade.getTokensEntrada(),
                 entidade.getTokensSaida(),
                 entidade.getLatenciaMs(),
-                entidade.getStatus(),
+                StatusConsumoIa.de(entidade.getStatus()),
                 entidade.getProjetoId(),
                 entidade.getCentroCusto()
         );

@@ -4,7 +4,6 @@ import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 /** Porta de persistência dos registros de consumo de IA. */
@@ -19,9 +18,11 @@ public interface RegistroConsumoIaRepository {
             String empresaId
     );
 
-    List<RegistroConsumoIa> buscarPorEmpresaEPeriodo(
+    PaginaRegistroConsumoIa buscarPorEmpresaEPeriodo(
             String empresaId,
             LocalDateTime inicioInclusivo,
-            LocalDateTime fimExclusivo
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
     );
 }

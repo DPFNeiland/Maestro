@@ -22,7 +22,7 @@ final class ConsumoIaDetalheMapper {
                 registro.tokensEntrada(),
                 registro.tokensSaida(),
                 registro.latenciaMs(),
-                registro.status(),
+                registro.status().codigo(),
                 registro.projetoId(),
                 registro.centroCusto()
         );

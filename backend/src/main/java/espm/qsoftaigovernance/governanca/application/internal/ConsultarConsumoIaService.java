@@ -2,13 +2,13 @@ package espm.qsoftaigovernance.governanca.application.internal;
 
 import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDetalhe;
+import espm.qsoftaigovernance.governanca.application.PaginaConsumoIa;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,6 +17,7 @@ import java.util.Optional;
 public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
 
     private static final int TAMANHO_MAXIMO_EMPRESA_ID = 64;
+    private static final int TAMANHO_MAXIMO_PAGINA = 100;
 
     private final RegistroConsumoIaRepository repository;
 
@@ -36,21 +37,36 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ConsumoIaDetalhe> consultarPorEmpresaEPeriodo(
+    public PaginaConsumoIa consultarPorEmpresaEPeriodo(
             String empresaId,
             LocalDateTime inicioInclusivo,
-            LocalDateTime fimExclusivo
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
     ) {
         var empresaNormalizada = normalizarEmpresaId(empresaId);
         validarPeriodo(inicioInclusivo, fimExclusivo);
+        validarPaginacao(pagina, tamanho);
 
-        return repository.buscarPorEmpresaEPeriodo(
-                        empresaNormalizada,
-                        inicioInclusivo,
-                        fimExclusivo
-                ).stream()
+        var resultado = repository.buscarPorEmpresaEPeriodo(
+                empresaNormalizada,
+                inicioInclusivo,
+                fimExclusivo,
+                pagina,
+                tamanho
+        );
+
+        var itens = resultado.itens().stream()
                 .map(ConsumoIaDetalheMapper::mapear)
                 .toList();
+
+        return new PaginaConsumoIa(
+                itens,
+                resultado.pagina(),
+                resultado.tamanho(),
+                resultado.totalElementos(),
+                resultado.totalPaginas()
+        );
     }
 
     private static String normalizarEmpresaId(String empresaId) {
@@ -76,6 +92,18 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         }
         if (!inicioInclusivo.isBefore(fimExclusivo)) {
             throw new IllegalArgumentException("O início do período deve ser anterior ao fim");
+        }
+        if (fimExclusivo.isAfter(inicioInclusivo.plusDays(31))) {
+            throw new IllegalArgumentException("O período consultado não pode ultrapassar 31 dias");
+        }
+    }
+
+    private static void validarPaginacao(int pagina, int tamanho) {
+        if (pagina < 0) {
+            throw new IllegalArgumentException("O número da página não pode ser negativo");
+        }
+        if (tamanho < 1 || tamanho > TAMANHO_MAXIMO_PAGINA) {
+            throw new IllegalArgumentException("O tamanho da página deve estar entre 1 e 100");
         }
     }
 }

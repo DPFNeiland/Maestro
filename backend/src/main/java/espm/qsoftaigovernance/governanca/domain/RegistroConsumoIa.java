@@ -1,10 +1,13 @@
 package espm.qsoftaigovernance.governanca.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 /** Registro imutável dos metadados permitidos de uma utilização de IA. */
 public final class RegistroConsumoIa {
+
+    private static final BigDecimal LATENCIA_MAXIMA_MS = new BigDecimal("999999999.999");
 
     private final RegistroConsumoIaId id;
     private final LocalDateTime ocorridoEm;
@@ -18,7 +21,7 @@ public final class RegistroConsumoIa {
     private final long tokensEntrada;
     private final long tokensSaida;
     private final BigDecimal latenciaMs;
-    private final String status;
+    private final StatusConsumoIa status;
     private final String projetoId;
     private final String centroCusto;
 
@@ -35,7 +38,7 @@ public final class RegistroConsumoIa {
             Long tokensEntrada,
             Long tokensSaida,
             BigDecimal latenciaMs,
-            String status,
+            StatusConsumoIa status,
             String projetoId,
             String centroCusto
     ) {
@@ -60,8 +63,11 @@ public final class RegistroConsumoIa {
         );
         this.tokensEntrada = validarNaoNegativo(tokensEntrada, "A quantidade de tokens de entrada");
         this.tokensSaida = validarNaoNegativo(tokensSaida, "A quantidade de tokens de saída");
-        this.latenciaMs = validarNaoNegativo(latenciaMs, "A latência");
-        this.status = normalizarObrigatorio(status, "status da requisição", 50);
+        this.latenciaMs = validarLatencia(latenciaMs);
+        if (status == null) {
+            throw new IllegalArgumentException("O status do consumo de IA é obrigatório");
+        }
+        this.status = status;
         this.projetoId = normalizarOpcional(projetoId, "projeto", 64);
         this.centroCusto = normalizarObrigatorio(centroCusto, "centro de custo", 100);
     }
@@ -114,7 +120,7 @@ public final class RegistroConsumoIa {
         return latenciaMs;
     }
 
-    public String status() {
+    public StatusConsumoIa status() {
         return status;
     }
 
@@ -175,13 +181,29 @@ public final class RegistroConsumoIa {
         return valor;
     }
 
-    private static BigDecimal validarNaoNegativo(BigDecimal valor, String campo) {
+    private static BigDecimal validarLatencia(BigDecimal valor) {
         if (valor == null) {
-            throw new IllegalArgumentException(campo + " é obrigatória");
+            throw new IllegalArgumentException("A latência é obrigatória");
         }
         if (valor.signum() < 0) {
-            throw new IllegalArgumentException(campo + " não pode ser negativa");
+            throw new IllegalArgumentException("A latência não pode ser negativa");
         }
-        return valor;
+
+        final BigDecimal normalizado;
+        try {
+            normalizado = valor.setScale(3, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException(
+                    "A latência deve possuir no máximo 3 casas decimais",
+                    exception
+            );
+        }
+
+        if (normalizado.compareTo(LATENCIA_MAXIMA_MS) > 0) {
+            throw new IllegalArgumentException(
+                    "A latência deve ser menor ou igual a 999999999.999 ms"
+            );
+        }
+        return normalizado;
     }
 }
