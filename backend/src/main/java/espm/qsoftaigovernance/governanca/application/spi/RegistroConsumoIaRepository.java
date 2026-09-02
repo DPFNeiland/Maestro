@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.governanca.application.spi;
 
 import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
 
@@ -10,7 +11,8 @@ import java.util.Optional;
 /** Porta de persistência dos registros de consumo de IA. */
 public interface RegistroConsumoIaRepository {
 
-    RegistroConsumoIa salvar(RegistroConsumoIa registro) throws ConsumoIaDuplicadoException;
+    RegistroConsumoIa salvar(RegistroConsumoIa registro)
+            throws ConsumoIaDuplicadoException, ReferenciaConsumoIaInvalidaException;
 
     Optional<RegistroConsumoIa> buscarPorIdEEmpresa(
             RegistroConsumoIaId registroId,
