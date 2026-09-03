@@ -1,23 +1,26 @@
-# POST de consumo de IA — T3.2
+# API de consumo de IA — T3.2 e T3.3
 
 ## Escopo e segurança
 
 `POST /api/v1/consumos-ia` recebe **um registro** de metadados por requisição.
-O controller somente converte o DTO HTTP e chama `RegistrarConsumoIaUseCase`.
+`GET /api/v1/consumos-ia/{id}` consulta um registro; `GET /api/v1/consumos-ia`
+consulta uma página por empresa/período ou uma chave informada em `id`.
+O controller somente adapta o contrato HTTP e chama `RegistrarConsumoIaUseCase`
+ou `ConsultarConsumoIaUseCase`.
 Validação de negócio e transação continuam no serviço/domínio; o banco garante
 integridade das referências e unicidade do identificador.
 
 **Disponível somente para desenvolvimento/testes (`dev` ou `test`).** O perfil
 `dev` escuta em `127.0.0.1` por padrão. Não expor na rede, em proxy ou túnel.
-Não há autenticação implementada: `empresaId` no payload NÃO comprova autorização.
+Não há autenticação implementada: `empresaId` no payload ou na query string NÃO comprova autorização.
 Antes de publicar, integrar JWT/RBAC e extrair/validar o escopo organizacional
 no contexto autenticado, conforme a [ADR-005](../architecture/adr/ADR-005-autenticacao-jwt-rbac.md).
 Perfis que não incluem `dev` ou `test` não registram este controller.
 
-Não são adicionados endpoints GET, carga de CSV, cadastro de referências,
+Não são adicionados carga de CSV, cadastro de referências,
 cálculo de custos ou integração com provedores de IA nesta task.
 
-## Requisição
+## POST — requisição
 
 - `Content-Type: application/json`
 - `Accept: application/json` (ou `*/*`)
@@ -109,8 +112,11 @@ Invoke-WebRequest -UseBasicParsing -Method Post `
 
 | HTTP | Resultado | Persistência |
 | --- | --- | --- |
+| `200 OK` | GET individual: registro; GET por período: página, inclusive quando vazia. | Somente leitura. |
 | `201 Created` | JSON com os mesmos 15 campos do contrato, já normalizados. | Um registro gravado em `ai_usage_logs` e transação concluída. |
-| `400 Bad Request` | Corpo ausente/malformado, campo obrigatório ausente, tipo errado, status ou limite inválido. | Nenhuma gravação. |
+| `400 Bad Request` | Corpo/parâmetro ausente ou inválido, tipo errado, status, período ou limite inválido. | Nenhuma gravação. |
+| `404 Not Found` | Consumo inexistente na empresa consultada (`CONSUMO_NAO_ENCONTRADO`). | Somente leitura; não revela existência em outra empresa. |
+| `405 Method Not Allowed` | Método HTTP não suportado na rota. | Nenhuma gravação. |
 | `409 Conflict` | Identificador já registrado (`CONSUMO_DUPLICADO`). | Não duplica nem modifica o registro existente. |
 | `422 Unprocessable Content` | Referências inexistentes ou incompatíveis (`REFERENCIAS_INVALIDAS`). | Transação revertida. |
 | `415 Unsupported Media Type` | Corpo não enviado como JSON. | Nenhuma gravação. |
@@ -119,8 +125,8 @@ Invoke-WebRequest -UseBasicParsing -Method Post `
 
 O POST não atualiza registros existentes. Reenvios com o mesmo `id` retornam `409`,
 mesmo com corpo idêntico. O cliente deve preservar a chave de origem para evitar
-duplicar um evento com IDs diferentes. Não há GET nesta task; por isso não é
-publicado um cabeçalho `Location` apontando para uma rota de consulta inexistente.
+duplicar um evento com IDs diferentes. O campo `id` retornado pode ser usado na consulta GET.
+O POST mantém seu corpo JSON e status `201` existentes, sem exigir alteração dos clientes.
 
 Erros tratados usam `application/problem+json`, com `type`, `title`, `status`,
 `detail`, `instance` e `codigo`. Exemplo:
@@ -159,6 +165,122 @@ e continuam usando a mensagem segura geral. O handler HTTP geral não contém c�
 de consumo; a tradução dos erros de negócio é restrita ao controller deste endpoint
 e aos mesmos perfis locais em que ele é registrado.
 
+## GET — consulta individual
+
+- `GET /api/v1/consumos-ia/{id}?empresaId=COMP-001`
+- Alternativa: `GET /api/v1/consumos-ia?id=USAGE-001&empresaId=COMP-001`
+- `Accept: application/json` ou `*/*`; sem corpo de requisição.
+- `id` e `empresaId`: obrigatórios, não vazios, até 64 caracteres, Unicode válido e sem NUL.
+- Identificadores têm espaços externos removidos, como na gravação.
+- Sucesso: `200` com o mesmo `ConsumoIaDetalhe` de 15 campos retornado pelo POST.
+- Registro inexistente ou pertencente a outra empresa: mesmo `404 CONSUMO_NAO_ENCONTRADO`.
+
+Codifique os parâmetros na URL. Para chaves com barra, `+`, `?` ou outros caracteres
+reservados, prefira a alternativa por query string, por exemplo
+`?id=ORIGEM%2F001&empresaId=COMP-001`. Não misture `id` com filtros de listagem:
+a presença de `id` seleciona a consulta individual.
+
+## GET — consulta por período
+
+`GET /api/v1/consumos-ia?empresaId=COMP-001&inicio=2026-09-01T00:00:00&fim=2026-10-01T00:00:00&pagina=0&tamanho=20`
+
+| Parâmetro | Obrigatório | Regra |
+| --- | --- | --- |
+| `empresaId` | Sim | Mesmo formato da consulta individual; filtro de escopo local, não autorização. |
+| `inicio` | Sim | Data/hora local válida em `uuuu-MM-dd'T'HH:mm:ss`, anos `0001–9999`, sem fuso/fração; inclusivo. |
+| `fim` | Sim | Mesmo formato de `inicio`; exclusivo e posterior ao início. Aceita também o limite final exato `+10000-01-01T00:00:00`. |
+| `pagina` | Não | Inteiro a partir de zero; padrão `0`. |
+| `tamanho` | Não | Inteiro de `1` a `100`; padrão `20`. |
+
+O período máximo é de **31 dias**, preservando a regra do serviço existente.
+O deslocamento `pagina * tamanho` não pode exceder `2147483647`, limite técnico da paginação JPA.
+Os registros são ordenados por `ocorridoEm` crescente e, no empate, por `id` crescente.
+A consulta inclui `inicio` e exclui `fim`, permitindo períodos consecutivos sem sobreposição.
+
+Para incluir um consumo ocorrido em `9999-12-31T23:59:59`, use
+`fim=%2B10000-01-01T00:00:00` na URL. O sinal `+` deve ser codificado como `%2B`.
+Esse valor é aceito exclusivamente como limite final da consulta, não em `inicio`
+ou no campo `ocorridoEm` do POST. Nenhuma outra data do ano 10000, fração ou fuso
+é aceita. A regra de no máximo 31 dias continua valendo, inclusive nesse limite.
+
+Ausência de resultados (inclusive empresa sem registros) e página além da última
+retornam `200`, com `itens: []`. Não existe leitura sem empresa ou sem intervalo informado.
+A listagem não carrega todos os registros para paginar em memória.
+
+## Padrão JSON de sucesso
+
+O padrão v1 preserva a representação do recurso já publicada: POST e GET individual
+retornam diretamente o mesmo DTO, sem um novo envelope. Cada item da listagem possui
+exatamente essa representação; somente a coleção acrescenta metadados de paginação.
+Não são serializadas entidades JPA nem objetos internos de paginação do Spring.
+
+Exemplo de registro (POST `201` ou GET individual `200`):
+
+```json
+{
+  "id": "USAGE-EXEMPLO-001",
+  "ocorridoEm": "2026-09-02T10:15:00",
+  "colaboradorId": "EMP-001",
+  "empresaId": "COMP-001",
+  "departamentoId": "DEP-001",
+  "ferramentaId": "TOOL-001",
+  "modeloId": "MODEL-001",
+  "aplicacao": "Extensao VSCode",
+  "quantidadeRequisicoes": 1,
+  "tokensEntrada": 120,
+  "tokensSaida": 80,
+  "latenciaMs": 250.125,
+  "status": "success",
+  "projetoId": null,
+  "centroCusto": null
+}
+```
+
+A coleção possui os campos `itens` (lista de registros), `pagina`, `tamanho`,
+`totalElementos` e `totalPaginas`. Exemplo sem resultados:
+
+```json
+{
+  "itens": [],
+  "pagina": 0,
+  "tamanho": 20,
+  "totalElementos": 0,
+  "totalPaginas": 0
+}
+```
+
+Sucessos de GET e POST usam `application/json` e `Cache-Control: no-store`.
+Campos opcionais mantêm `null`. Contadores permanecem números inteiros; clientes
+devem preservar a precisão dos valores `Long` definidos no contrato.
+
+## Padrão JSON de erro das consultas
+
+GET reutiliza o mesmo `application/problem+json` do POST: `type`, `title`, `status`,
+`detail`, `instance` e `codigo`. `instance` contém o caminho da requisição, sem a query string.
+Parâmetros obrigatórios ausentes ou não conversíveis retornam `400 REQUISICAO_INVALIDA`;
+violações detectadas pelo serviço retornam `400 CONSULTA_INVALIDA`. Erros inesperados
+do repositório continuam sendo `500 ERRO_INTERNO`, sem SQL ou valores rejeitados na resposta.
+
+Exemplo de ausência:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Consumo de IA não encontrado no escopo consultado.",
+  "instance": "/api/v1/consumos-ia/USAGE-EXEMPLO-001",
+  "codigo": "CONSUMO_NAO_ENCONTRADO"
+}
+```
+
+Exemplos locais após gravar um registro com referências válidas:
+
+```powershell
+Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:8080/api/v1/consumos-ia/USAGE-EXEMPLO-001?empresaId=COMP-001'
+Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:8080/api/v1/consumos-ia?empresaId=COMP-001&inicio=2026-09-01T00:00:00&fim=2026-10-01T00:00:00&pagina=0&tamanho=20'
+```
+
 ## Testes automatizados
 
 A partir de `backend`:
@@ -184,3 +306,13 @@ acentos/emojis no banco e na resposta, rejeição de datas fora do contrato e gr
 nos dois limites válidos, incluindo leitura pelo serviço sem alteração de data/hora.
 Testes isolados garantem que essas entradas inválidas não
 chegam ao repositório.
+
+Os testes GET cobrem igualdade dos contratos POST/GET, chaves com caracteres reservados,
+filtros por empresa, intervalo inclusivo/exclusivo, ordenação estável, paginação e
+resultado vazio. Verificam também erros de parâmetros, `404`, negociação de conteúdo
+e que as consultas não alteram os registros. `ConsumoIaConsultaTests` valida o serviço
+isoladamente e garante que entradas inválidas não chegam ao repositório.
+A fronteira superior é exercitada gravando o último segundo permitido e consultando-o
+com o limite final exclusivo, tanto em H2 quanto em PostgreSQL. As respostas `405`
+e `406` têm o tipo de conteúdo e os campos obrigatórios de `ProblemDetail` verificados;
+`405` também verifica o cabeçalho `Allow` e que os dados existentes não são alterados.

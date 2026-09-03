@@ -6,8 +6,9 @@ import java.util.Optional;
 /**
  * Porta de entrada para leitura dos registros de consumo de tokens e IA.
  *
- * <p>O {@code empresaId} representa o escopo autorizado da chamada. Adaptadores HTTP
- * devem obtê-lo do contexto autenticado, nunca de um parâmetro livre enviado pelo usuário.</p>
+ * <p>Em produção, o {@code empresaId} deve ser obtido/validado no contexto autenticado.
+ * O adaptador local, restrito a dev/test, aceita esse filtro explicitamente; ele não
+ * comprova autorização e não deve ser exposto publicamente antes de JWT/RBAC.</p>
  */
 public interface ConsultarConsumoIaUseCase {
 

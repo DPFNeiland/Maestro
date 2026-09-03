@@ -1,12 +1,13 @@
 package espm.qsoftaigovernance.governanca.domain;
 
 /** Valida o texto original antes de qualquer normalização ou codificação na persistência. */
-final class TextoConsumoIa {
+public final class TextoConsumoIa {
 
     private TextoConsumoIa() {
     }
 
-    static void validar(String valor) {
+    /** Recebe texto não nulo; a obrigatoriedade é validada pelo caso de uso. */
+    public static void validar(String valor) {
         for (int indice = 0; indice < valor.length(); indice++) {
             var caractere = valor.charAt(indice);
             if (caractere == 0 || Character.isLowSurrogate(caractere)) {
