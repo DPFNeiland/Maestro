@@ -9,6 +9,7 @@ public record RegistroConsumoIaId(String valor) {
         if (valor == null) {
             throw new IllegalArgumentException("O identificador do consumo é obrigatório");
         }
+        TextoConsumoIa.validar(valor);
         valor = valor.trim();
         if (valor.isEmpty()) {
             throw new IllegalArgumentException("O identificador do consumo não pode ser vazio");

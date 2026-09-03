@@ -1,10 +1,13 @@
 package espm.qsoftaigovernance.governanca;
 
 import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
+import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -36,6 +40,9 @@ class ConsumoIaPersistenceTests {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     void prepararReferencias() {
@@ -91,24 +98,94 @@ class ConsumoIaPersistenceTests {
                 null,
                 "CC-T31"
         ));
+        registrarConsumo.registrar(new RegistrarConsumoIaCommand(
+                "T31-U02",
+                OCORRIDO_EM.plusHours(1),
+                "T31-E01",
+                "T31-C01",
+                "T31-D01",
+                "T31-T01",
+                "T31-M01",
+                "Extensão VSCode",
+                2,
+                100L,
+                200L,
+                null,
+                "error",
+                null,
+                null
+        ));
 
         entityManager.flush();
         entityManager.clear();
 
+        var estatisticas = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        estatisticas.setStatisticsEnabled(true);
+        estatisticas.clear();
         var porId = consultarConsumo.consultarPorId("T31-C01", "T31-U01");
+        assertThat(estatisticas.getPrepareStatementCount()).isOne();
+
+        estatisticas.clear();
         var porPeriodo = consultarConsumo.consultarPorEmpresaEPeriodo(
                 "T31-C01",
                 OCORRIDO_EM.minusDays(1),
-                OCORRIDO_EM.plusDays(1)
+                OCORRIDO_EM.plusDays(1),
+                0,
+                1
         );
+        assertThat(estatisticas.getPrepareStatementCount()).isEqualTo(2);
+
+        estatisticas.clear();
+        var segundaPagina = consultarConsumo.consultarPorEmpresaEPeriodo(
+                "T31-C01",
+                OCORRIDO_EM.minusDays(1),
+                OCORRIDO_EM.plusDays(1),
+                1,
+                1
+        );
+        assertThat(estatisticas.getPrepareStatementCount()).isEqualTo(2);
 
         assertThat(porId).isPresent();
         assertThat(porId.orElseThrow().tokensSaida()).isEqualTo(3_433L);
         assertThat(consultarConsumo.consultarPorId("OUTRA-EMPRESA", "T31-U01")).isEmpty();
-        assertThat(porPeriodo).extracting("id").containsExactly("T31-U01");
+        assertThat(porPeriodo.itens()).extracting("id").containsExactly("T31-U01");
+        assertThat(porPeriodo.totalElementos()).isEqualTo(2);
+        assertThat(porPeriodo.totalPaginas()).isEqualTo(2);
+        assertThat(segundaPagina.itens()).extracting("id").containsExactly("T31-U02");
+        assertThat(segundaPagina.itens()).singleElement().satisfies(consumo -> {
+            assertThat(consumo.latenciaMs()).isNull();
+            assertThat(consumo.centroCusto()).isNull();
+        });
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = 'T31-U01'",
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id IN ('T31-U01', 'T31-U02')",
                 Integer.class
-        )).isOne();
+        )).isEqualTo(2);
+    }
+
+    @Test
+    void traduzViolacaoDeChavePrimariaParaErroDeNegocio() {
+        var comando = new RegistrarConsumoIaCommand(
+                "T31-U-DUPLICADO",
+                OCORRIDO_EM,
+                "T31-E01",
+                "T31-C01",
+                "T31-D01",
+                "T31-T01",
+                "T31-M01",
+                "Gateway de IA",
+                1,
+                10L,
+                20L,
+                BigDecimal.TEN,
+                "success",
+                null,
+                "CC-T31"
+        );
+
+        registrarConsumo.registrar(comando);
+
+        assertThatThrownBy(() -> registrarConsumo.registrar(comando))
+                .isInstanceOf(ConsumoIaDuplicadoException.class)
+                .hasMessage("Já existe um consumo de IA com o identificador T31-U-DUPLICADO");
     }
 }

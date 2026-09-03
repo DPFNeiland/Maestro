@@ -1,10 +1,13 @@
 package espm.qsoftaigovernance.governanca.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 /** Registro imutável dos metadados permitidos de uma utilização de IA. */
 public final class RegistroConsumoIa {
+
+    private static final BigDecimal LATENCIA_MAXIMA_MS = new BigDecimal("999999999.999");
 
     private final RegistroConsumoIaId id;
     private final LocalDateTime ocorridoEm;
@@ -18,7 +21,7 @@ public final class RegistroConsumoIa {
     private final long tokensEntrada;
     private final long tokensSaida;
     private final BigDecimal latenciaMs;
-    private final String status;
+    private final StatusConsumoIa status;
     private final String projetoId;
     private final String centroCusto;
 
@@ -35,7 +38,7 @@ public final class RegistroConsumoIa {
             Long tokensEntrada,
             Long tokensSaida,
             BigDecimal latenciaMs,
-            String status,
+            StatusConsumoIa status,
             String projetoId,
             String centroCusto
     ) {
@@ -44,6 +47,10 @@ public final class RegistroConsumoIa {
         }
         if (ocorridoEm == null) {
             throw new IllegalArgumentException("A data e hora do consumo são obrigatórias");
+        }
+        // Faixa do contrato (ano de quatro dígitos), compatível com a persistência.
+        if (ocorridoEm.getYear() < 1 || ocorridoEm.getYear() > 9999) {
+            throw new IllegalArgumentException("O ano do consumo deve estar entre 0001 e 9999");
         }
 
         this.id = id;
@@ -60,10 +67,13 @@ public final class RegistroConsumoIa {
         );
         this.tokensEntrada = validarNaoNegativo(tokensEntrada, "A quantidade de tokens de entrada");
         this.tokensSaida = validarNaoNegativo(tokensSaida, "A quantidade de tokens de saída");
-        this.latenciaMs = validarNaoNegativo(latenciaMs, "A latência");
-        this.status = normalizarObrigatorio(status, "status da requisição", 50);
+        this.latenciaMs = validarLatenciaOpcional(latenciaMs);
+        if (status == null) {
+            throw new IllegalArgumentException("O status do consumo de IA é obrigatório");
+        }
+        this.status = status;
         this.projetoId = normalizarOpcional(projetoId, "projeto", 64);
-        this.centroCusto = normalizarObrigatorio(centroCusto, "centro de custo", 100);
+        this.centroCusto = normalizarOpcional(centroCusto, "centro de custo", 100);
     }
 
     public RegistroConsumoIaId id() {
@@ -114,7 +124,7 @@ public final class RegistroConsumoIa {
         return latenciaMs;
     }
 
-    public String status() {
+    public StatusConsumoIa status() {
         return status;
     }
 
@@ -130,6 +140,7 @@ public final class RegistroConsumoIa {
         if (valor == null) {
             throw new IllegalArgumentException("O identificador ou valor de " + campo + " é obrigatório");
         }
+        TextoConsumoIa.validar(valor);
         var normalizado = valor.trim();
         if (normalizado.isEmpty()) {
             throw new IllegalArgumentException("O identificador ou valor de " + campo + " não pode ser vazio");
@@ -143,7 +154,11 @@ public final class RegistroConsumoIa {
     }
 
     private static String normalizarOpcional(String valor, String campo, int tamanhoMaximo) {
-        if (valor == null || valor.isBlank()) {
+        if (valor == null) {
+            return null;
+        }
+        TextoConsumoIa.validar(valor);
+        if (valor.isBlank()) {
             return null;
         }
         var normalizado = valor.trim();
@@ -175,13 +190,24 @@ public final class RegistroConsumoIa {
         return valor;
     }
 
-    private static BigDecimal validarNaoNegativo(BigDecimal valor, String campo) {
+    private static BigDecimal validarLatenciaOpcional(BigDecimal valor) {
         if (valor == null) {
-            throw new IllegalArgumentException(campo + " é obrigatória");
+            return null;
         }
         if (valor.signum() < 0) {
-            throw new IllegalArgumentException(campo + " não pode ser negativa");
+            throw new IllegalArgumentException("A latência não pode ser negativa");
         }
-        return valor;
+
+        // Evita expandir expoentes positivos antes de rejeitar valores fora do limite.
+        if (valor.compareTo(LATENCIA_MAXIMA_MS) > 0) {
+            throw new IllegalArgumentException("A latência deve ser menor ou igual a 999999999.999 ms");
+        }
+
+        // Zero e zeros finais não exigem divisões por potências enormes de dez.
+        var significativo = valor.stripTrailingZeros();
+        if (significativo.scale() > 3) {
+            throw new IllegalArgumentException("A latência deve possuir no máximo 3 casas decimais");
+        }
+        return significativo.setScale(3, RoundingMode.UNNECESSARY);
     }
 }

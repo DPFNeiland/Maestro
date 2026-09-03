@@ -15,7 +15,10 @@ O PostgreSQL é o SGBD oficial, conforme o ADR-003. O H2 permanece apenas como v
 - Todas as tabelas corporativas possuem vínculo direto ou indireto com `companies`.
 - Os IDs dos CSVs são preservados como `VARCHAR(64)` para suportar valores como `C01`, `C01-E0001` e `BLD-C01-P01-000001`.
 - Campos monetários e métricas decimais utilizam `NUMERIC`, nunca ponto flutuante binário.
-- Campos opcionais identificados nas bases, como modelo de faturamento, centro de custo, preço, expiração e conclusão, aceitam `NULL`.
+- Campos opcionais identificados nas bases, como modelo de faturamento, centro de custo,
+  preço, latência, quantidade de revisões, expiração e conclusão, aceitam `NULL`.
+- Sentinelas introduzidos pela exportação tratada são normalizados na fronteira de
+  ingestão e nunca são persistidos como valores de domínio.
 
 ## Propriedade das tabelas
 
@@ -80,9 +83,14 @@ A migration define:
 
 ## Migration
 
-A fonte versionada do esquema é:
+As fontes versionadas do esquema são:
 
 [`V1__create_mvp_schema.sql`](../../backend/src/main/resources/db/migration/V1__create_mvp_schema.sql)
+
+[`V2__align_definitive_dataset_nullability.sql`](../../backend/src/main/resources/db/migration/V2__align_definitive_dataset_nullability.sql)
+
+O mapeamento entre a exportação tratada, o significado oficial dos campos e o banco
+está documentado em [Contrato da base definitiva](definitive-dataset-contract.md).
 
 Depois que uma migration for aplicada em ambiente compartilhado, ela não deve ser editada. Evoluções devem criar `V2`, `V3` e assim por diante.
 
@@ -115,7 +123,7 @@ Execute:
 O teste `PostgreSqlSchemaIT` comprova que:
 
 1. o SGBD conectado é PostgreSQL;
-2. a migration V1 foi aplicada com sucesso;
+2. as migrations V1 e V2 foram aplicadas com sucesso;
 3. as 18 tabelas do MVP existem;
 4. as chaves estrangeiras foram criadas;
 5. o Hibernate reconhece as 18 entidades e valida o esquema físico.

@@ -42,7 +42,7 @@ public class ColaboradorJpaEntity {
     @Column(name = "hire_date", nullable = false)
     private LocalDate dataContratacao;
 
-    @Column(name = "cost_center", nullable = false, length = 100)
+    @Column(name = "cost_center", length = 100)
     private String centroCusto;
 
     @Column(name = "active", nullable = false)
