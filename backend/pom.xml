@@ -309,6 +309,8 @@
                         <configuration>
                             <includes>
                                 <include>**/PostgreSqlConnectionIT.java</include>
+                                <include>**/ConsumoIaPostgreSqlIT.java</include>
+                                <include>**/ConsumoIaEndpointPostgreSqlIT.java</include>
                             </includes>
                         </configuration>
                         <executions>
