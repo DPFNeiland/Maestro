@@ -50,15 +50,29 @@ class PostgreSqlSchemaIT {
                   AND constraint_type = 'FOREIGN KEY'
                 """, Integer.class);
 
-        var migrationAplicada = jdbcTemplate.queryForObject("""
+        var migrationsAplicadas = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM flyway_schema_history
-                WHERE version = '1' AND success = TRUE
+                WHERE version IN ('1', '2') AND success = TRUE
+                """, Integer.class);
+
+        var colunasOpcionais = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND is_nullable = 'YES'
+                  AND (table_name, column_name) IN (
+                      ('employees', 'cost_center'),
+                      ('ai_usage_logs', 'latency_ms'),
+                      ('ai_usage_logs', 'cost_center'),
+                      ('pull_requests', 'review_count')
+                  )
                 """, Integer.class);
 
         assertThat(tabelasDoMvp).isEqualTo(18);
         assertThat(chavesEstrangeiras).isGreaterThanOrEqualTo(20);
-        assertThat(migrationAplicada).isOne();
+        assertThat(migrationsAplicadas).isEqualTo(2);
+        assertThat(colunasOpcionais).isEqualTo(4);
         assertThat(entityManagerFactory.getMetamodel().getEntities()).hasSize(18);
     }
 

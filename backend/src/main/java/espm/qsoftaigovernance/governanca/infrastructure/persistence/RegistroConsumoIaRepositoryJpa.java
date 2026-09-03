@@ -1,13 +1,20 @@
 package espm.qsoftaigovernance.governanca.infrastructure.persistence;
 
+import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
+import espm.qsoftaigovernance.governanca.application.spi.PaginaRegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
+import espm.qsoftaigovernance.governanca.domain.StatusConsumoIa;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.PersistenceException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -30,7 +37,8 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
     }
 
     @Override
-    public RegistroConsumoIa salvar(RegistroConsumoIa registro) {
+    public RegistroConsumoIa salvar(RegistroConsumoIa registro)
+            throws ConsumoIaDuplicadoException, ReferenciaConsumoIaInvalidaException {
         Objects.requireNonNull(registro, "O registro de consumo é obrigatório");
 
         var ferramenta = entityManager.getReference(
@@ -55,20 +63,27 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
                 registro.tokensEntrada(),
                 registro.tokensSaida(),
                 registro.latenciaMs(),
-                registro.status(),
+                registro.status().codigo(),
                 registro.projetoId(),
                 registro.centroCusto()
         );
 
-        entityManager.persist(entidade);
+        try {
+            entityManager.persist(entidade);
+            entityManager.flush();
+        } catch (EntityExistsException exception) {
+            throw new ConsumoIaDuplicadoException(registro.id().valor(), exception);
+        } catch (PersistenceException exception) {
+            if (possuiSqlState(exception, "23505")) {
+                throw new ConsumoIaDuplicadoException(registro.id().valor(), exception);
+            }
+            // Chave estrangeira: PostgreSQL e H2, respectivamente. Outras falhas não são 422.
+            if (possuiSqlState(exception, "23503", "23506")) {
+                throw new ReferenciaConsumoIaInvalidaException(exception);
+            }
+            throw exception;
+        }
         return registro;
-    }
-
-    @Override
-    public Optional<RegistroConsumoIa> buscarPorId(RegistroConsumoIaId registroId) {
-        Objects.requireNonNull(registroId, "O identificador do consumo é obrigatório");
-        return springDataRepository.findById(registroId.valor())
-                .map(RegistroConsumoIaRepositoryJpa::mapear);
     }
 
     @Override
@@ -83,19 +98,31 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
     }
 
     @Override
-    public List<RegistroConsumoIa> buscarPorEmpresaEPeriodo(
+    public PaginaRegistroConsumoIa buscarPorEmpresaEPeriodo(
             String empresaId,
             LocalDateTime inicioInclusivo,
-            LocalDateTime fimExclusivo
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
     ) {
-        return springDataRepository
-                .buscarPorEmpresaEPeriodo(
-                        empresaId,
-                        inicioInclusivo,
-                        fimExclusivo
-                ).stream()
+        var resultado = springDataRepository.buscarPorEmpresaEPeriodo(
+                empresaId,
+                inicioInclusivo,
+                fimExclusivo,
+                PageRequest.of(pagina, tamanho)
+        );
+
+        var itens = resultado.getContent().stream()
                 .map(RegistroConsumoIaRepositoryJpa::mapear)
                 .toList();
+
+        return new PaginaRegistroConsumoIa(
+                itens,
+                resultado.getNumber(),
+                resultado.getSize(),
+                resultado.getTotalElements(),
+                resultado.getTotalPages()
+        );
     }
 
     private static RegistroConsumoIa mapear(RegistroUsoIaJpaEntity entidade) {
@@ -112,9 +139,22 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
                 entidade.getTokensEntrada(),
                 entidade.getTokensSaida(),
                 entidade.getLatenciaMs(),
-                entidade.getStatus(),
+                StatusConsumoIa.de(entidade.getStatus()),
                 entidade.getProjetoId(),
                 entidade.getCentroCusto()
         );
+    }
+
+    private static boolean possuiSqlState(Throwable exception, String... codigos) {
+        for (var causa = exception; causa != null; causa = causa.getCause()) {
+            if (causa instanceof SQLException sqlException) {
+                for (var codigo : codigos) {
+                    if (codigo.equals(sqlException.getSQLState())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

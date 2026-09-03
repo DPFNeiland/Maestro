@@ -4,7 +4,22 @@ Projeto Integrado IV desenvolvido pela equipe **Ananditos**, da ESPM, em parceri
 
 A solução tem como objetivo ajudar empresas a compreender como a Inteligência Artificial é utilizada por seus colaboradores, quanto esse uso custa, quais resultados gera e quais riscos precisam ser tratados. A plataforma transforma dados dispersos de consumo de IA em indicadores, análises, previsões e recomendações para apoiar decisões de gestores e colaboradores.
 
-> **Status atual (26/08/2026):** Sprint 0 - planejamento do MVP, levantamento de requisitos, diagnóstico estratégico, definição de indicadores, arquitetura inicial e configuração do repositório.
+> **Status atual (02/09/2026):** Sprint 0 concluída. A Sprint 1 é a sprint atual, com a base do backend, a persistência PostgreSQL e as APIs core de consumo de IA implementadas. O encerramento da Sprint 1 depende da revisão e validação das entregas pela equipe.
+
+## Estado atual da implementação
+
+O repositório já contém uma aplicação backend executável, não apenas o planejamento do produto:
+
+- Java 25, Maven Wrapper, Spring Boot e Spring Modulith configurados;
+- monólito organizado em oito módulos de negócio, cada um com suas camadas internas;
+- 18 entidades/tabelas do MVP mapeadas com JPA/Hibernate, migrations Flyway e conexão PostgreSQL por configuração externa;
+- serviços de gravação e consulta de consumo de IA, com validação de campos, referências, status e precisão numérica;
+- endpoints POST e GET, consulta por empresa/período, paginação e contratos JSON de sucesso e erro;
+- testes de arquitetura, regras de negócio, persistência e contratos HTTP, incluindo integração com PostgreSQL e workflow de CI.
+
+O frontend React, a autenticação JWT/RBAC, a importação completa dos CSVs, os dashboards, o cálculo dos indicadores e a integração com um provedor de IA **ainda não estão implementados**. Os pacotes e modelos existentes preparam essas próximas entregas; não significam que todas as funcionalidades da visão do produto já estão disponíveis.
+
+**Uso atual: desenvolvimento e demonstração local.** A API ainda não possui autenticação e não deve ser publicada na rede.
 
 ## Problema
 
@@ -33,6 +48,8 @@ O recorte oficial do MVP está documentado em:
 - [Definição e Priorização do Escopo do MVP](docs/product/mvp-scope.md);
 - [Backlog Priorizado do MVP](docs/product/backlog-priorizado.md).
 
+Esta seção descreve o escopo a entregar, não uma lista de funcionalidades já concluídas. O estado implementado está resumido acima.
+
 O núcleo obrigatório prioriza:
 
 - organização, autenticação, RBAC e isolamento por empresa;
@@ -47,7 +64,7 @@ Gateway com um provedor real, AI Credits básico e recomendações são os prime
 
 ## Visão completa das capacidades do produto
 
-As capacidades abaixo representam a visão funcional completa e não significam que todas pertencem ao recorte essencial do primeiro MVP. A classificação oficial entre Must, Should, Could e Won't now está nos documentos de produto relacionados acima.
+As capacidades abaixo representam a visão funcional completa: nem todas estão implementadas ou pertencem ao recorte essencial do primeiro MVP. A classificação oficial entre Must, Should, Could e Won't now está nos documentos de produto relacionados acima.
 
 ### Gestão de organizações e acesso
 
@@ -119,32 +136,53 @@ As capacidades abaixo representam a visão funcional completa e não significam 
 
 ## Perfis de usuário
 
+Perfis previstos para o produto. As telas e as permissões de acesso ainda serão implementadas.
+
 | Perfil | Principais capacidades |
 | --- | --- |
 | Diretor | Visualizar empresas, departamentos, indicadores globais, custos, ROI, maturidade, riscos e distribuição de tokens. |
 | Gestor | Acompanhar sua área, equipe, metas, recomendações, ranking completo e oportunidades de capacitação. |
 | Colaborador | Consultar o próprio consumo, evolução, AI Credits, alertas, recomendações e posição quando estiver no Top 3. |
 
-## Arquitetura planejada
+## Arquitetura adotada
 
-O projeto adotará inicialmente um **monolito modular**, documentado por diagramas C4 e Architecture Decision Records (ADRs). A arquitetura deverá manter responsabilidades bem separadas e permitir a evolução posterior de integrações e serviços.
+O backend utiliza um **monólito modular com Spring Modulith**, organizado por capacidades de negócio. Cada módulo contém suas próprias camadas `interfaces`, `application`, `domain` e `infrastructure`; não se trata de uma divisão global apenas por camadas técnicas.
+
+Os limites estão documentados nos [diagramas C4](docs/architecture/c4/03-modulos-backend.md) e nas [decisões arquiteturais (ADRs)](docs/architecture/adr/README.md). Spring Modulith e ArchUnit verificam dependências permitidas, encapsulamento, camadas e ausência de ciclos no build.
+
+O diagrama abaixo distingue o fluxo local disponível das integrações ainda previstas:
 
 ```mermaid
 flowchart TD
-    A["Diretor, gestor e colaborador"] --> B["Aplicação web responsiva"]
-    B --> C["Monolito modular"]
-    C --> D[("Banco de dados")]
-    C --> E["Gateway de IA"]
-    E --> F["Um provedor real"]
+    A["Insomnia / cliente HTTP local"] --> C["Backend Spring Boot / monólito modular"]
+    C --> D[("PostgreSQL 17")]
+    B["Frontend React - previsto"] -. "API REST" .-> C
+    C -. "Módulo gatewayia - integração prevista" .-> F["Provedor de IA - previsto"]
 ```
 
-Os módulos previstos incluem identidade e acesso, empresas, ingestão de dados, gateway de IA, métricas, dashboards, maturidade, gamificação, modelos preditivos, otimização e recomendações.
+Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernance` são:
+
+| Módulo | Responsabilidade e implementação atual |
+| --- | --- |
+| `identidade` | Estrutura para autenticação, autorização e perfis; JWT/RBAC pendentes. |
+| `organizacao` | Empresas, departamentos, colaboradores e projetos mapeados em JPA; exemplo estrutural de consulta. |
+| `ingestao` | Estrutura e normalizadores da base tratada; importação recorrente, lotes e rastreabilidade pendentes. |
+| `gatewayia` | Estrutura para integração com provedores; chamadas reais e avaliação de risco/custo pendentes. |
+| `governanca` | Modelos de consumo, ferramentas, modelos de IA, licenças, orçamento, faturamento e segurança; serviços e endpoints de consumo implementados. |
+| `metricas` | Modelos de produtividade e capacitação mapeados; cálculo de KPIs, ROI e maturidade pendente. |
+| `creditos` | Estrutura para pontos, níveis e reconhecimento; regras funcionais pendentes. |
+| `dashboards` | Estrutura para consultas e projeções por perfil; dashboards e relatórios pendentes. |
 
 A organização executável dos pacotes, as responsabilidades das camadas e as regras de dependência estão descritas em [Estrutura Inicial do Monólito Modular](docs/architecture/backend-structure.md).
 
-As entidades JPA, os relacionamentos, as restrições e o procedimento de validação do PostgreSQL estão documentados em [Modelo ORM e esquema físico do MVP](docs/database/orm-schema.md).
+As entidades JPA, os relacionamentos, as restrições e o procedimento de validação do PostgreSQL estão documentados em [Modelo ORM e esquema físico do MVP](docs/database/orm-schema.md). Os 17 CSVs de referência deram origem a 18 tabelas de negócio, incluindo a associação normalizada `approved_ai_tool_departments`. As migrations `V1__create_mvp_schema.sql` e `V2__align_definitive_dataset_nullability.sql` estão versionadas em `backend/src/main/resources/db/migration`.
+
+As convenções da exportação tratada, os valores ausentes e as regras para importação
+estão definidos no [Contrato da base definitiva](docs/database/definitive-dataset-contract.md).
 
 > Stack atual do backend: Java 25, Spring Boot 4.1.1, Spring Modulith 2.1.1 e Maven 3.9.12 por meio do Maven Wrapper.
+
+PostgreSQL 17 é o SGBD principal, com Spring Data JPA/Hibernate e Flyway. H2 é utilizado nos testes comuns. React está definido para o frontend, e Python para ETL/analytics nas ADRs, mas essas aplicações ainda não foram implementadas neste repositório.
 
 ## Entregáveis do semestre
 
@@ -164,15 +202,15 @@ O projeto integra os componentes curriculares do semestre em uma única soluçã
 
 ## Roadmap
 
-| Etapa | Principais itens do Jira | Situação em 26/08/2026 |
+| Etapa | Situação em 02/09/2026 | Entregas e próximos passos |
 | --- | --- | --- |
-| Direcionamento e Sprint 0 | PUI-20, PUI-26, PUI-32, PUI-39; SUI-7, SUI-48, SUI-50, SUI-94 e SUI-95 | Em andamento |
-| Arquitetura e estrutura base | SUI-49 a SUI-53; SUI-75 a SUI-80 | Planejado |
-| Dados, indicadores e inteligência | SUI-11 a SUI-26; SUI-66 a SUI-74; SUI-84 a SUI-92; SUI-105 a SUI-113 | Planejado |
-| Qualidade e integração | SUI-54 a SUI-65; SUI-81 a SUI-83; SUI-96 a SUI-98 | Planejado |
-| Demonstração e validação final | SUI-99 a SUI-101 | Planejado |
+| Sprint 0 — planejamento e direcionamento | Concluída | Base de produto, requisitos, priorização do MVP, documentação arquitetural e organização inicial do projeto. |
+| Sprint 1 — fundação técnica e APIs core | Atual / em andamento | Backend Java 25, oito módulos, entidades ORM, migrations, conexão PostgreSQL, serviços e endpoints POST/GET implementados; revisão e demonstração das entregas para fechamento. |
+| Evolução do núcleo do MVP | Próximas entregas a priorizar | Autenticação/RBAC, ingestão recorrente, frontend React, indicadores e dashboards. |
+| Integrações e inteligência | Planejadas conforme backlog | Provedor de IA, recomendações, AI Credits e incrementos analíticos após o núcleo demonstrável. |
+| Qualidade e validação | Contínuas | Testes automatizados e CI já configurados; ampliar cobertura junto às novas funcionalidades e validar os ciclos mensais do MVP com PO/equipe. |
 
-O Jira é a fonte oficial para responsáveis, critérios de aceite, Definition of Done e andamento das entregas.
+O Jira é a fonte oficial para responsáveis, critérios de aceite, Definition of Done e andamento de cada tarefa. Este resumo não substitui a aprovação da equipe nem marca automaticamente a Sprint 1 como encerrada. A ordenação funcional permanece no [backlog priorizado](docs/product/backlog-priorizado.md).
 
 ## Processo de desenvolvimento
 
@@ -211,6 +249,8 @@ docs(arquitetura): registrar decisão do gateway de IA
 
 ## Execução local
 
+O projeto Maven está em `backend`; execute os comandos de build nesse diretório. Nos exemplos com `cd backend`, o ponto de partida é a raiz do repositório. Se já estiver em `backend`, não repita essa mudança de diretório.
+
 ### Pré-requisitos
 
 - JDK 25 instalado e disponível no `PATH` ou configurado em `JAVA_HOME`.
@@ -247,7 +287,9 @@ chmod +x mvnw
 
 O comando `clean verify` remove resultados anteriores, resolve as dependências, compila a aplicação, executa os testes e gera o JAR executável em `backend/target/qsoft-ai-governance.jar`.
 
-Para executar somente os testes:
+Esse build utiliza H2 para os testes comuns e não exige PostgreSQL ativo. Ele não substitui a validação com o SGBD principal, executada pelo perfil de integração descrito abaixo.
+
+Para executar somente os testes comuns, ainda no diretório `backend`:
 
 ```powershell
 .\mvnw.cmd test
@@ -255,12 +297,27 @@ Para executar somente os testes:
 
 ### PostgreSQL para desenvolvimento
 
-Na raiz do repositório, crie o arquivo local de configuração do backend e defina uma senha:
+Na raiz do repositório, crie o arquivo local de configuração **somente se ele ainda não existir**:
 
 ```powershell
-Copy-Item backend/.env.example backend/.env
-docker compose --env-file backend/.env up -d postgres
+if (-not (Test-Path -LiteralPath backend/.env)) {
+    Copy-Item backend/.env.example backend/.env
+}
 ```
+
+Edite `backend/.env` e configure `DB_USERNAME`, `DB_PASSWORD` e, se necessário, `DB_HOST`, `DB_PORT` e `DB_NAME`. Não sobrescreva um arquivo já configurado e não deixe a senha vazia.
+
+Escolha uma das alternativas:
+
+- **PostgreSQL local:** utilize um banco e usuário existentes ou siga o [guia de conexão](docs/database/postgresql-connection.md) para criá-los. Não é necessário iniciar o Docker.
+- **Docker Compose:** com o Docker ativo e o `.env` preenchido, execute na raiz:
+
+```powershell
+docker compose --env-file backend/.env up -d postgres
+docker compose --env-file backend/.env ps
+```
+
+No Compose, aguarde o serviço ficar `healthy`. Se já houver um PostgreSQL local na porta escolhida, use outra porta para o container e ajuste `DB_PORT`, ou utilize apenas a instância local.
 
 O único local adotado para o arquivo é `backend/.env`. O backend encontra esse mesmo arquivo quando é iniciado pela raiz do repositório ou pelo diretório `backend`. Variáveis configuradas no sistema operacional ou na IDE têm precedência.
 
@@ -282,7 +339,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-Após a mensagem `Started QsoftAiGovernanceApplication`, consulte o endpoint de saúde em [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health). Encerre a aplicação com `Ctrl+C`.
+Após a mensagem `Started QsoftAiGovernanceApplication`, consulte [http://127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health). O resultado esperado é `{"status":"UP"}`. Encerre a aplicação com `Ctrl+C`.
 
 Também é possível executar o JAR gerado a partir da raiz:
 
@@ -290,18 +347,60 @@ Também é possível executar o JAR gerado a partir da raiz:
 java -jar backend/target/qsoft-ai-governance.jar
 ```
 
-O perfil padrão `dev` utiliza PostgreSQL e executa as migrations Flyway na inicialização. Os testes comuns utilizam H2 no perfil `test`.
+O perfil padrão `dev` utiliza PostgreSQL, executa as migrations Flyway pendentes e valida o esquema com Hibernate (`ddl-auto=validate`). A aplicação não importa automaticamente os CSVs nem cadastra dados de demonstração. Os testes comuns utilizam H2 no perfil `test`.
 
-Para comprovar conexão, persistência e consulta no PostgreSQL real:
+### Validação com PostgreSQL e CI
+
+Com um banco de desenvolvimento/testes disponível e `backend/.env` configurado, execute a partir da raiz:
 
 ```powershell
 cd backend
-.\mvnw.cmd -Ppostgres-integration verify
+.\mvnw.cmd clean verify -Ppostgres-integration
 ```
+
+No Linux/macOS, utilize `./mvnw clean verify -Ppostgres-integration` dentro de `backend`.
+
+Além dos testes comuns, esse perfil executa:
+
+- `PostgreSqlConnectionIT`: conexão real e persistência/consulta por JPA;
+- `ConsumoIaPostgreSqlIT`: integração dos serviços de consumo com o banco;
+- `ConsumoIaEndpointPostgreSqlIT`: contrato HTTP de POST/GET sobre PostgreSQL, incluindo gravação, consulta e rejeição de entradas inválidas.
+
+As fixtures são temporárias e não deixam uma base de demonstração pronta para uso. Os relatórios ficam em `backend/target/surefire-reports` e `backend/target/failsafe-reports`. Não execute a suíte contra um banco de produção.
+
+O workflow [Database integration](.github/workflows/database-integration.yml) executa `./mvnw -Ppostgres-integration verify` com Java 25 e PostgreSQL 17 efêmero em PRs e pushes na `main` que alterem `backend/**`, `compose.yaml` ou o próprio workflow. Alterações apenas no README da raiz ou em `docs/**` não disparam esse workflow.
 
 Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas `backend/.env.example` sem valores sensíveis.
 
+## API de consumo de IA
+
+Base local: `http://127.0.0.1:8080`. As operações passam pela camada de serviço; os controllers adaptam as requisições e respostas HTTP.
+
+| Método e rota | Finalidade | Sucesso |
+| --- | --- | --- |
+| `POST /api/v1/consumos-ia` | Registrar um consumo com corpo JSON e referências existentes. | `201 Created` com o registro normalizado. |
+| `GET /api/v1/consumos-ia/{id}?empresaId=...` | Consultar um consumo na empresa informada. | `200 OK` com a mesma representação do POST. |
+| `GET /api/v1/consumos-ia?id=...&empresaId=...` | Alternativa para consultar chaves com caracteres reservados, codificados na URL. | `200 OK` com o registro. |
+| `GET /api/v1/consumos-ia?empresaId=...&inicio=...&fim=...&pagina=0&tamanho=20` | Listar consumos por empresa e período, com paginação. | `200 OK` com `itens`, `pagina`, `tamanho`, `totalElementos` e `totalPaginas`. |
+
+A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
+
+POST e GET usam `application/json`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
+
+Para a demonstração no Insomnia, prepare referências válidas de empresa, departamento, colaborador, ferramenta e modelo; registre um consumo por POST e consulte-o por GET individual e por período. Os testes automatizados não substituem essa preparação do banco local. O endpoint registra metadados fornecidos pelo cliente: não chama um provedor de IA nem calcula custos.
+
+Payload completo, campos obrigatórios, filtros, limites, exemplos de respostas e testes estão no [Contrato dos endpoints de consumo de IA](docs/api/consumos-ia.md).
+
 ## Segurança e privacidade
+
+### Proteções atuais e limite de uso
+
+Até a implementação de JWT/RBAC, os endpoints ficam disponíveis somente nos perfis `dev` e `test`.
+O filtro `empresaId` informado localmente não comprova autorização.
+O perfil `dev` escuta em `127.0.0.1` por padrão: não publique esta API na rede nem altere
+essa proteção antes de implementar a autorização prevista na ADR-005.
+
+### Princípios do MVP
 
 O MVP seguirá os seguintes princípios:
 

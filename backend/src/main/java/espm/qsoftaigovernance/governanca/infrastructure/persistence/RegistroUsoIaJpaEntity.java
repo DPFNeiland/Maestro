@@ -7,6 +7,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,6 +22,7 @@ public class RegistroUsoIaJpaEntity {
     private String id;
 
     @Column(name = "occurred_at", nullable = false)
+    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
     private LocalDateTime ocorridoEm;
 
     @Column(name = "employee_id", nullable = false, updatable = false, length = 64)
@@ -51,7 +54,7 @@ public class RegistroUsoIaJpaEntity {
     @Column(name = "output_tokens", nullable = false)
     private Long tokensSaida;
 
-    @Column(name = "latency_ms", nullable = false, precision = 12, scale = 3)
+    @Column(name = "latency_ms", precision = 12, scale = 3)
     private BigDecimal latenciaMs;
 
     @Column(name = "request_status", nullable = false, length = 50)
@@ -60,7 +63,7 @@ public class RegistroUsoIaJpaEntity {
     @Column(name = "project_id", updatable = false, length = 64)
     private String projetoId;
 
-    @Column(name = "cost_center", nullable = false, length = 100)
+    @Column(name = "cost_center", length = 100)
     private String centroCusto;
 
     protected RegistroUsoIaJpaEntity() {
