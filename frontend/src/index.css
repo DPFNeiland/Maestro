@@ -1,0 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: theme('fontFamily.inter');
+    color: #002C2B;
+    background: #ffffff;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+
+  *, ::before, ::after {
+    box-sizing: border-box;
+  }
+}
+ /* o arquivo index.css é o arquivo de estilo global da aplicação, onde você pode definir estilos base, componentes e utilitários usando o Tailwind CSS. Ele também importa fontes do Google Fonts e define algumas regras de estilo para elementos HTML e body. */
