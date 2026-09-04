@@ -1,0 +1,28 @@
+{
+  //ele define como o TypeScript deve analisar o código React da aplicação, mas não é responsável diretamente por criar o build final.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx"
+  },
+  // o include define quais arquivos o TypeScript deve analisar, nesse caso, ele está configurado para analisar todos os arquivos dentro da pasta src.
+  "include": ["src"]
+}
+// portanto, cuida do código que será executado no navegador, com  os elementos HTML, CSS e JavaScript
+
+
+// tsconfig.app.json  -> verifica a aplicação que aparece para o usuário
+// tsconfig.node.json -> verifica as ferramentas que executam e constroem a aplicação

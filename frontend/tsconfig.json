@@ -1,0 +1,8 @@
+// puxa os dois arquivos de configuração do typescript, o tsconfig.app.json e o tsconfig.node.json  
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
