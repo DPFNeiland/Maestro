@@ -1,20 +1,35 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Login } from '../pages/Login';
-import { Dashboard } from '../pages/Dashboard';
 import { Profile } from '../pages/Profile';
+import { AdminDashboard } from '../pages/admin/AdminDashboard';
+import { CollaboratorDashboard } from '../pages/collaborator/CollaboratorDashboard';
+import { ManagerDashboard } from '../pages/manager/ManagerDashboard';
+import { useAuthStore } from '../store/authStore';
+import { dashboardPathByRole } from '../types/auth';
 import { ProtectedRoute } from './ProtectedRoute';
+import { RoleRoute } from './RoleRoute';
+
+function DashboardRedirect() {
+  const user = useAuthStore((state) => state.user);
+  return <Navigate to={user ? dashboardPathByRole[user.role] : '/login'} replace />;
+}
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/dashboard" element={<DashboardRedirect />} />
       <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
+        path="/admin/dashboard"
+        element={<RoleRoute allowedRoles={['ADMIN']}><AdminDashboard /></RoleRoute>}
+      />
+      <Route
+        path="/gestor/dashboard"
+        element={<RoleRoute allowedRoles={['MANAGER']}><ManagerDashboard /></RoleRoute>}
+      />
+      <Route
+        path="/colaborador/dashboard"
+        element={<RoleRoute allowedRoles={['COLLABORATOR']}><CollaboratorDashboard /></RoleRoute>}
       />
       <Route
         path="/meu-perfil"

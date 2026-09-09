@@ -7,7 +7,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: 'index.html',
-        dashboard: 'ProjetoIntegradoIV.html',
       },
     },
   },

@@ -64,6 +64,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers,
     });
   } catch (caughtError) {
+    if (caughtError instanceof DOMException && caughtError.name === 'AbortError') {
+      throw caughtError;
+    }
+
     throw new ApiError(
       'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
       0,
