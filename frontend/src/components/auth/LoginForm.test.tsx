@@ -32,8 +32,11 @@ describe('LoginForm', () => {
     useAuthStore.setState({ token: null });
   });
 
-  it('navega para o Dashboard após receber um token', async () => {
-    const request = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({ token: 'token-teste' });
+  it.each([
+    ['token', { token: ' token-teste ' }],
+    ['accessToken', { accessToken: ' token-teste ' }],
+  ])('navega para o Dashboard após receber %s', async (_campo, payload) => {
+    const request = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue(payload);
 
     renderLogin();
     preencherEEnviarLogin();
@@ -45,8 +48,14 @@ describe('LoginForm', () => {
     }));
   });
 
-  it('rejeita uma resposta sem token válido', async () => {
-    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({ token: '   ' });
+  it.each([
+    null,
+    'token-fora-de-objeto',
+    123,
+    { token: '   ' },
+    { token: 123 },
+  ])('rejeita uma resposta sem token válido', async (payload) => {
+    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue(payload);
 
     renderLogin();
     preencherEEnviarLogin();
