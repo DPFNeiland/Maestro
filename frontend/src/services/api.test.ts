@@ -28,6 +28,18 @@ describe('apiRequest', () => {
     expect(headers.has('Content-Type')).toBe(false);
   });
 
+  it('não envia o token da sessão em uma chamada pública', async () => {
+    useAuthStore.getState().setToken('token-antigo');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiRequest('/api/login', { authenticated: false });
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = options.headers as Headers;
+    expect(headers.has('Authorization')).toBe(false);
+    expect(options).not.toHaveProperty('authenticated');
+  });
+
   it('configura JSON somente quando o corpo contém JSON', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 

@@ -7,8 +7,8 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
 interface LoginResponse {
-  token?: string;
-  accessToken?: string;
+  token?: unknown;
+  accessToken?: unknown;
   message?: string;
 }
 
@@ -58,9 +58,11 @@ export function LoginForm() {
       const payload = await apiRequest<LoginResponse>('/api/login', {
         method: 'POST',
         body: JSON.stringify({ email: normalizedEmail, password }),
+        authenticated: false,
       });
 
-      const token = payload.token ?? payload.accessToken;
+      const tokenRecebido = payload.token ?? payload.accessToken;
+      const token = typeof tokenRecebido === 'string' ? tokenRecebido.trim() : '';
       //  o token é aquilo que o servidor envia de volta para o cliente após uma autenticação bem-sucedida, e é usado para autorizar futuras requisições do cliente ao servidor. -> são as infos guardadas p saber se o usuário está logado ou não, e se ele tem permissão p acessar certas rotas ou recursos da aplicação.
       if (!token) {
         throw new Error('A resposta de autenticação não contém um token de acesso.');

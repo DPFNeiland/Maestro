@@ -58,11 +58,12 @@ function isJsonBody(body: BodyInit | null | undefined) {
 
 export interface ApiRequestOptions extends RequestInit {
   parseResponse?: (response: Response) => Promise<unknown>;
+  authenticated?: boolean;
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { parseResponse, ...requestOptions } = options;
-  const token = useAuthStore.getState().token;
+  const { parseResponse, authenticated = true, ...requestOptions } = options;
+  const token = authenticated ? useAuthStore.getState().token : null;
   const headers = new Headers(requestOptions.headers);
 
   if (!headers.has('Accept')) {
