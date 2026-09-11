@@ -45,8 +45,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === 'string';
+function hasValidUnicode(value: string) {
+  if (value.includes('\0')) return false;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+
+    if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
+      const nextCodeUnit = value.charCodeAt(index + 1);
+      if (nextCodeUnit < 0xDC00 || nextCodeUnit > 0xDFFF) return false;
+      index += 1;
+    } else if (codeUnit >= 0xDC00 && codeUnit <= 0xDFFF) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isRequiredString(value: unknown, maximumLength: number): value is string {
+  return typeof value === 'string'
+    && value.length > 0
+    && value.length <= maximumLength
+    && value === value.trim()
+    && hasValidUnicode(value);
+}
+
+function isOptionalString(value: unknown, maximumLength: number): value is string | null {
+  return value === null || isRequiredString(value, maximumLength);
 }
 
 function isSafeNonNegativeInteger(value: unknown): value is number {
@@ -59,26 +85,37 @@ function isDataHoraContrato(value: unknown): value is string {
     && Number.isFinite(dataHoraComparavel(value));
 }
 
+function isValidLatency(value: unknown): value is number | null {
+  if (value === null) return true;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 999_999_999.999) {
+    return false;
+  }
+
+  const scaledValue = value * 1000;
+  const tolerance = Number.EPSILON * Math.max(1, Math.abs(scaledValue)) * 4;
+  return Math.abs(scaledValue - Math.round(scaledValue)) <= tolerance;
+}
+
 function isConsumoIa(value: unknown): value is ConsumoIa {
   if (!isRecord(value)) return false;
 
-  return typeof value.id === 'string'
+  return isRequiredString(value.id, 64)
     && isDataHoraContrato(value.ocorridoEm)
-    && typeof value.colaboradorId === 'string'
-    && typeof value.empresaId === 'string'
-    && typeof value.departamentoId === 'string'
-    && typeof value.ferramentaId === 'string'
-    && typeof value.modeloId === 'string'
-    && typeof value.aplicacao === 'string'
+    && isRequiredString(value.colaboradorId, 64)
+    && isRequiredString(value.empresaId, 64)
+    && isRequiredString(value.departamentoId, 64)
+    && isRequiredString(value.ferramentaId, 64)
+    && isRequiredString(value.modeloId, 64)
+    && isRequiredString(value.aplicacao, 150)
     && isSafeNonNegativeInteger(value.quantidadeRequisicoes)
+    && value.quantidadeRequisicoes <= 2_147_483_647
     && isSafeNonNegativeInteger(value.tokensEntrada)
     && isSafeNonNegativeInteger(value.tokensSaida)
-    && (value.latenciaMs === null
-      || (typeof value.latenciaMs === 'number' && Number.isFinite(value.latenciaMs) && value.latenciaMs >= 0))
+    && isValidLatency(value.latenciaMs)
     && typeof value.status === 'string'
     && statusesConsumo.has(value.status as ConsumoIa['status'])
-    && isNullableString(value.projetoId)
-    && isNullableString(value.centroCusto);
+    && isOptionalString(value.projetoId, 64)
+    && isOptionalString(value.centroCusto, 100);
 }
 
 function isPaginaConsumosIa(value: unknown): value is PaginaConsumosIa {
@@ -113,6 +150,8 @@ function dataHoraComparavel(valor: string) {
   const [, ano, mes, dia, hora, minuto, segundo = '0'] = match;
   const partes = [ano, mes, dia, hora, minuto, segundo].map(Number);
   const [anoNumero, mesNumero, diaNumero, horaNumero, minutoNumero, segundoNumero] = partes;
+  if (anoNumero < 1 || anoNumero > 9999) return Number.NaN;
+
   const data = new Date(0);
   data.setUTCFullYear(anoNumero, mesNumero - 1, diaNumero);
   data.setUTCHours(horaNumero, minutoNumero, segundoNumero, 0);

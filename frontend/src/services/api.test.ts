@@ -49,6 +49,19 @@ describe('apiRequest', () => {
     expect((options.headers as Headers).has('Content-Type')).toBe(false);
   });
 
+  it('preserva texto e um Content-Type informado pelo chamador', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiRequest('/api/teste', {
+      method: 'POST',
+      body: 'conteúdo textual',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((options.headers as Headers).get('Content-Type')).toBe('text/plain; charset=utf-8');
+  });
+
   it('usa o detail retornado em um ProblemDetail', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ detail: 'Sessão inválida.' }), {
       status: 401,
@@ -68,6 +81,18 @@ describe('apiRequest', () => {
       message: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
       status: 0,
     });
+  });
+
+  it('retorna null para respostas sem conteúdo', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(apiRequest('/api/teste')).resolves.toBeNull();
+  });
+
+  it('retorna null quando uma resposta de sucesso não contém JSON válido', async () => {
+    fetchMock.mockResolvedValue(new Response('resposta inválida', { status: 200 }));
+
+    await expect(apiRequest('/api/teste')).resolves.toBeNull();
   });
 
   it('preserva o cancelamento para o chamador', async () => {

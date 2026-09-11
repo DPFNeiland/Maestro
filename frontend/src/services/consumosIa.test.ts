@@ -96,6 +96,79 @@ describe('consultarConsumosIa', () => {
     });
   });
 
+  it('rejeita o ano zero e aceita os limites válidos do contrato', async () => {
+    const request = vi.spyOn(apiModule, 'apiRequest');
+    request.mockResolvedValueOnce({
+      ...paginaValida,
+      itens: [{ ...itemValido, ocorridoEm: '0000-01-01T00:00:00' }],
+    });
+
+    await expect(consultarConsumosIa({
+      empresaId: 'COMP-001',
+      inicio: '2026-09-01T00:00:00',
+      fim: '2026-09-02T00:00:00',
+    })).rejects.toBeInstanceOf(apiModule.ApiError);
+
+    for (const ocorridoEm of ['0001-01-01T00:00:00', '9999-12-31T23:59:59']) {
+      request.mockResolvedValueOnce({
+        ...paginaValida,
+        itens: [{ ...itemValido, ocorridoEm }],
+      });
+
+      await expect(consultarConsumosIa({
+        empresaId: 'COMP-001',
+        inicio: '2026-09-01T00:00:00',
+        fim: '2026-09-02T00:00:00',
+      })).resolves.toBeDefined();
+    }
+  });
+
+  it('valida os limites de requisições e latência', async () => {
+    const request = vi.spyOn(apiModule, 'apiRequest');
+    request.mockResolvedValueOnce({
+      ...paginaValida,
+      itens: [{ ...itemValido, quantidadeRequisicoes: 2_147_483_647, latenciaMs: 999_999_999.999 }],
+    });
+
+    await expect(consultarConsumosIa({
+      empresaId: 'COMP-001',
+      inicio: '2026-09-01T00:00:00',
+      fim: '2026-09-02T00:00:00',
+    })).resolves.toBeDefined();
+
+    for (const item of [
+      { ...itemValido, quantidadeRequisicoes: 2_147_483_648 },
+      { ...itemValido, latenciaMs: 1_000_000_000 },
+      { ...itemValido, latenciaMs: 10.0001 },
+    ]) {
+      request.mockResolvedValueOnce({ ...paginaValida, itens: [item] });
+
+      await expect(consultarConsumosIa({
+        empresaId: 'COMP-001',
+        inicio: '2026-09-01T00:00:00',
+        fim: '2026-09-02T00:00:00',
+      })).rejects.toBeInstanceOf(apiModule.ApiError);
+    }
+  });
+
+  it('rejeita textos obrigatórios vazios ou acima do limite', async () => {
+    const request = vi.spyOn(apiModule, 'apiRequest');
+
+    for (const item of [
+      { ...itemValido, empresaId: ' ' },
+      { ...itemValido, aplicacao: 'a'.repeat(151) },
+      { ...itemValido, projetoId: '' },
+    ]) {
+      request.mockResolvedValueOnce({ ...paginaValida, itens: [item] });
+
+      await expect(consultarConsumosIa({
+        empresaId: 'COMP-001',
+        inicio: '2026-09-01T00:00:00',
+        fim: '2026-09-02T00:00:00',
+      })).rejects.toBeInstanceOf(apiModule.ApiError);
+    }
+  });
+
   it('rejeita totais de paginação inconsistentes', async () => {
     vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
       itens: [],
