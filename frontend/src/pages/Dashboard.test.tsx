@@ -14,8 +14,8 @@ const itemValido = {
   modeloId: 'MODEL-001',
   aplicacao: 'Editor',
   quantidadeRequisicoes: 1,
-  tokensEntrada: 100,
-  tokensSaida: 50,
+  tokensEntrada: 100n,
+  tokensSaida: 50n,
   latenciaMs: 200.5,
   status: 'success' as const,
   projetoId: null,
@@ -76,7 +76,7 @@ describe('Dashboard', () => {
       itens: [],
       pagina: 0,
       tamanho: 20,
-      totalElementos: 0,
+      totalElementos: 0n,
       totalPaginas: 0,
     });
     render(<Dashboard />);
@@ -105,24 +105,28 @@ describe('Dashboard', () => {
   it('renderiza registros e consulta a próxima página com os mesmos filtros', async () => {
     const consultar = vi.spyOn(consumosModule, 'consultarConsumosIa')
       .mockResolvedValueOnce({
-        itens: [{ ...itemValido, tokensEntrada: Number.MAX_SAFE_INTEGER, tokensSaida: 0 }],
+        itens: [{
+          ...itemValido,
+          tokensEntrada: 9_223_372_036_854_775_807n,
+          tokensSaida: 1n,
+        }],
         pagina: 0,
         tamanho: 20,
-        totalElementos: 21,
+        totalElementos: 21n,
         totalPaginas: 2,
       })
       .mockResolvedValueOnce({
         itens: [{ ...itemValido, id: 'USAGE-021', aplicacao: 'Portal' }],
         pagina: 1,
         tamanho: 20,
-        totalElementos: 21,
+        totalElementos: 21n,
         totalPaginas: 2,
       });
     render(<Dashboard />);
 
     consultarPeriodo();
     expect(await screen.findByText('Editor')).toBeInTheDocument();
-    expect(screen.getByText(Number.MAX_SAFE_INTEGER.toLocaleString('pt-BR'))).toBeInTheDocument();
+    expect(screen.getByText(9_223_372_036_854_775_808n.toLocaleString('pt-BR'))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
 
     await waitFor(() => {
@@ -179,7 +183,7 @@ describe('Dashboard', () => {
         itens: [{ ...itemValido, id: 'USAGE-RECENTE', aplicacao: 'Resultado recente' }],
         pagina: 0,
         tamanho: 20,
-        totalElementos: 1,
+        totalElementos: 1n,
         totalPaginas: 1,
       });
     });
@@ -190,7 +194,7 @@ describe('Dashboard', () => {
         itens: [{ ...itemValido, id: 'USAGE-ANTIGO', aplicacao: 'Resultado antigo' }],
         pagina: 0,
         tamanho: 20,
-        totalElementos: 1,
+        totalElementos: 1n,
         totalPaginas: 1,
       });
     });
