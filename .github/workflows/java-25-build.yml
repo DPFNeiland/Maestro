@@ -38,3 +38,6 @@ jobs:
 
       - name: Compile backend
         run: ./mvnw --batch-mode --no-transfer-progress clean compile
+
+      - name: Run unit tests
+        run: ./mvnw --batch-mode --no-transfer-progress test
