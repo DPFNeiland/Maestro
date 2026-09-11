@@ -83,6 +83,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      useAuthStore.getState().expireSession();
+    }
+
     throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
   }
 
