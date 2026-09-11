@@ -83,8 +83,8 @@ describe('apiRequest', () => {
     });
   });
 
-  it('retorna null para respostas sem conteúdo', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+  it.each([204, 205])('retorna null para a resposta sem conteúdo %s', async (status) => {
+    fetchMock.mockResolvedValue(new Response(null, { status }));
 
     await expect(apiRequest('/api/teste')).resolves.toBeNull();
   });

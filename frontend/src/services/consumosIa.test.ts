@@ -81,8 +81,8 @@ describe('consultarConsumosIa', () => {
       }],
       "pagina": 0,
       "tamanho": 20,
-      "totalElementos": 1,
-      "totalPaginas": 1
+      "totalElementos": 9223372036854775807,
+      "totalPaginas": 2147483647
     }`, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -94,7 +94,8 @@ describe('consultarConsumosIa', () => {
 
     expect(pagina.itens[0].tokensEntrada).toBe(9_223_372_036_854_775_807n);
     expect(pagina.itens[0].tokensSaida).toBe(9_007_199_254_740_993n);
-    expect(pagina.totalElementos).toBe(1n);
+    expect(pagina.totalElementos).toBe(9_223_372_036_854_775_807n);
+    expect(pagina.totalPaginas).toBe(2_147_483_647);
   });
 
   it('rejeita contadores fora do domínio long não negativo', async () => {
