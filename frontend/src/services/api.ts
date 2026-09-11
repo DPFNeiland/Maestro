@@ -45,6 +45,17 @@ function getErrorMessage(status: number, payload: unknown) {
   }
 }
 
+function isJsonBody(body: BodyInit | null | undefined) {
+  if (typeof body !== 'string') return false;
+
+  try {
+    JSON.parse(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = useAuthStore.getState().token;
   const headers = new Headers(options.headers);
@@ -53,7 +64,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     headers.set('Accept', 'application/json');
   }
 
-  if (options.body && !headers.has('Content-Type')) {
+  if (isJsonBody(options.body) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -83,10 +94,6 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
-    if (response.status === 401 && token) {
-      useAuthStore.getState().expireSession();
-    }
-
     throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
   }
 

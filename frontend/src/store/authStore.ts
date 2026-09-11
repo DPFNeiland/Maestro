@@ -3,11 +3,8 @@ import { create } from 'zustand';
 
 interface AuthState {
   token: string | null;
-  sessionExpired: boolean;
   setToken: (token: string) => void;
   logout: () => void;
-  expireSession: () => void;
-  clearSessionExpired: () => void;
 }
 
 /**
@@ -16,9 +13,6 @@ interface AuthState {
  */
 export const useAuthStore = create<AuthState>((set) => ({
   token: null,
-  sessionExpired: false,
-  setToken: (token) => set({ token, sessionExpired: false }),
-  logout: () => set({ token: null, sessionExpired: false }),
-  expireSession: () => set({ token: null, sessionExpired: true }),
-  clearSessionExpired: () => set({ sessionExpired: false }),
+  setToken: (token) => set({ token }),
+  logout: () => set({ token: null }),
 }));

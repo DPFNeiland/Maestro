@@ -81,6 +81,21 @@ describe('consultarConsumosIa', () => {
     })).rejects.toBeInstanceOf(apiModule.ApiError);
   });
 
+  it('rejeita uma data de ocorrência inválida', async () => {
+    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
+      ...paginaValida,
+      itens: [{ ...itemValido, ocorridoEm: '2026-02-30T10:00:00' }],
+    });
+
+    await expect(consultarConsumosIa({
+      empresaId: 'COMP-001',
+      inicio: '2026-09-01T00:00:00',
+      fim: '2026-09-02T00:00:00',
+    })).rejects.toMatchObject({
+      message: 'A API retornou dados de consumo em formato incompatível.',
+    });
+  });
+
   it('rejeita totais de paginação inconsistentes', async () => {
     vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
       itens: [],
