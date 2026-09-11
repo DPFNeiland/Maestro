@@ -14,13 +14,14 @@ export class ApiError extends Error {
 }
 
 function getErrorMessage(status: number, payload: unknown) {
-  if (
-    payload &&
-    typeof payload === 'object' &&
-    'message' in payload &&
-    typeof payload.message === 'string'
-  ) {
-    return payload.message;
+  if (payload && typeof payload === 'object') {
+    if ('detail' in payload && typeof payload.detail === 'string') {
+      return payload.detail;
+    }
+
+    if ('message' in payload && typeof payload.message === 'string') {
+      return payload.message;
+    }
   }
 
   switch (status) {
@@ -48,7 +49,11 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const token = useAuthStore.getState().token;
   const headers = new Headers(options.headers);
 
-  if (!headers.has('Content-Type')) {
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+
+  if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -64,6 +69,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers,
     });
   } catch (caughtError) {
+    if (caughtError instanceof DOMException && caughtError.name === 'AbortError') {
+      throw caughtError;
+    }
+
     throw new ApiError(
       'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
       0,
@@ -71,7 +80,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     );
   }
 
-  const payload = await response.json().catch(() => null);
+  const payload = response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
     throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
