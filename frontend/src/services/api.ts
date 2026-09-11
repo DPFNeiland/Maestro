@@ -98,7 +98,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   let payload: unknown = null;
 
-  if (response.status !== 204) {
+  const respostaSemConteudo = response.status === 204 || response.status === 205;
+
+  if (!respostaSemConteudo) {
     try {
       payload = parseResponse ? await parseResponse(response) : await response.json();
     } catch (error) {
