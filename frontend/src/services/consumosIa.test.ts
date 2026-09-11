@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiModule from './api';
 import {
   consultarConsumosIa,
@@ -17,8 +17,8 @@ const itemValido = {
   modeloId: 'MODEL-001',
   aplicacao: 'Editor',
   quantidadeRequisicoes: 1,
-  tokensEntrada: 100,
-  tokensSaida: 50,
+  tokensEntrada: 100n,
+  tokensSaida: 50n,
   latenciaMs: 200.5,
   status: 'success' as const,
   projetoId: null,
@@ -29,13 +29,17 @@ const paginaValida: PaginaConsumosIa = {
   itens: [itemValido],
   pagina: 0,
   tamanho: 20,
-  totalElementos: 1,
+  totalElementos: 1n,
   totalPaginas: 1,
 };
 
 describe('consultarConsumosIa', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('codifica filtros e aplica a paginação padrão', async () => {
@@ -56,19 +60,60 @@ describe('consultarConsumosIa', () => {
     expect(options).toMatchObject({ method: 'GET' });
   });
 
-  it('rejeita contadores que não podem ser representados com precisão', async () => {
-    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue({
-      ...paginaValida,
-      itens: [{ ...itemValido, tokensEntrada: Number.MAX_SAFE_INTEGER + 1 }],
-    });
+  it('preserva valores long acima do limite seguro do JavaScript', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(`{
+      "itens": [{
+        "id": "USAGE-001",
+        "ocorridoEm": "2026-09-01T10:00:00",
+        "colaboradorId": "EMP-001",
+        "empresaId": "COMP-001",
+        "departamentoId": "DEP-001",
+        "ferramentaId": "TOOL-001",
+        "modeloId": "MODEL-001",
+        "aplicacao": "Editor",
+        "quantidadeRequisicoes": 1,
+        "tokensEntrada": 9223372036854775807,
+        "tokensSaida": 9007199254740993,
+        "latenciaMs": 200.5,
+        "status": "success",
+        "projetoId": null,
+        "centroCusto": null
+      }],
+      "pagina": 0,
+      "tamanho": 20,
+      "totalElementos": 1,
+      "totalPaginas": 1
+    }`, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
 
-    await expect(consultarConsumosIa({
+    const pagina = await consultarConsumosIa({
       empresaId: 'COMP-001',
       inicio: '2026-09-01T00:00:00',
       fim: '2026-09-02T00:00:00',
-    })).rejects.toMatchObject({
-      message: 'A API retornou dados de consumo em formato incompatível.',
     });
+
+    expect(pagina.itens[0].tokensEntrada).toBe(9_223_372_036_854_775_807n);
+    expect(pagina.itens[0].tokensSaida).toBe(9_007_199_254_740_993n);
+    expect(pagina.totalElementos).toBe(1n);
+  });
+
+  it('rejeita contadores fora do domínio long não negativo', async () => {
+    const request = vi.spyOn(apiModule, 'apiRequest');
+
+    for (const tokensEntrada of [-1n, 9_223_372_036_854_775_808n]) {
+      request.mockResolvedValueOnce({
+        ...paginaValida,
+        itens: [{ ...itemValido, tokensEntrada }],
+      });
+
+      await expect(consultarConsumosIa({
+        empresaId: 'COMP-001',
+        inicio: '2026-09-01T00:00:00',
+        fim: '2026-09-02T00:00:00',
+      })).rejects.toMatchObject({
+        message: 'A API retornou dados de consumo em formato incompatível.',
+      });
+    }
   });
 
   it('rejeita uma resposta fora do contrato esperado', async () => {
@@ -157,6 +202,7 @@ describe('consultarConsumosIa', () => {
     for (const item of [
       { ...itemValido, empresaId: ' ' },
       { ...itemValido, aplicacao: 'a'.repeat(151) },
+      { ...itemValido, aplicacao: 'Unicode inválido\uD800' },
       { ...itemValido, projetoId: '' },
     ]) {
       request.mockResolvedValueOnce({ ...paginaValida, itens: [item] });
@@ -174,7 +220,7 @@ describe('consultarConsumosIa', () => {
       itens: [],
       pagina: 0,
       tamanho: 20,
-      totalElementos: 0,
+      totalElementos: 0n,
       totalPaginas: 1,
     });
 

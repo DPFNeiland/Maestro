@@ -89,10 +89,13 @@ describe('apiRequest', () => {
     await expect(apiRequest('/api/teste')).resolves.toBeNull();
   });
 
-  it('retorna null quando uma resposta de sucesso não contém JSON válido', async () => {
+  it('rejeita uma resposta de sucesso que não contém JSON válido', async () => {
     fetchMock.mockResolvedValue(new Response('resposta inválida', { status: 200 }));
 
-    await expect(apiRequest('/api/teste')).resolves.toBeNull();
+    await expect(apiRequest('/api/teste')).rejects.toMatchObject({
+      message: 'A resposta do servidor não contém JSON válido.',
+      status: 200,
+    });
   });
 
   it('preserva o cancelamento para o chamador', async () => {

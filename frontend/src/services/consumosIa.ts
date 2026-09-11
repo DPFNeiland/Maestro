@@ -1,3 +1,4 @@
+import { isLosslessNumber, parse } from 'lossless-json';
 import { apiRequest, ApiError } from './api';
 
 export interface ConsumoIa {
@@ -10,8 +11,8 @@ export interface ConsumoIa {
   modeloId: string;
   aplicacao: string;
   quantidadeRequisicoes: number;
-  tokensEntrada: number;
-  tokensSaida: number;
+  tokensEntrada: bigint;
+  tokensSaida: bigint;
   latenciaMs: number | null;
   status: 'success' | 'error' | 'rate_limited' | 'timeout';
   projetoId: string | null;
@@ -22,7 +23,7 @@ export interface PaginaConsumosIa {
   itens: ConsumoIa[];
   pagina: number;
   tamanho: number;
-  totalElementos: number;
+  totalElementos: bigint;
   totalPaginas: number;
 }
 
@@ -41,6 +42,23 @@ const statusesConsumo = new Set<ConsumoIa['status']>([
   'timeout',
 ]);
 
+const camposLong = new Set(['tokensEntrada', 'tokensSaida', 'totalElementos']);
+const longMaximo = 9_223_372_036_854_775_807n;
+const inteiroMaximo = 2_147_483_647;
+
+async function parseConsumosResponse(response: Response) {
+  return parse(await response.text(), (key, value) => {
+    if (!isLosslessNumber(value)) return value;
+
+    const numeroComoTexto = value.toString();
+    if (camposLong.has(key) && /^-?(?:0|[1-9]\d*)$/.test(numeroComoTexto)) {
+      return BigInt(numeroComoTexto);
+    }
+
+    return Number(numeroComoTexto);
+  });
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -52,6 +70,7 @@ function hasValidUnicode(value: string) {
     const codeUnit = value.charCodeAt(index);
 
     if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
+      if (index + 1 >= value.length) return false;
       const nextCodeUnit = value.charCodeAt(index + 1);
       if (nextCodeUnit < 0xDC00 || nextCodeUnit > 0xDFFF) return false;
       index += 1;
@@ -77,6 +96,10 @@ function isOptionalString(value: unknown, maximumLength: number): value is strin
 
 function isSafeNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isNonNegativeLong(value: unknown): value is bigint {
+  return typeof value === 'bigint' && value >= 0n && value <= longMaximo;
 }
 
 function isDataHoraContrato(value: unknown): value is string {
@@ -108,9 +131,9 @@ function isConsumoIa(value: unknown): value is ConsumoIa {
     && isRequiredString(value.modeloId, 64)
     && isRequiredString(value.aplicacao, 150)
     && isSafeNonNegativeInteger(value.quantidadeRequisicoes)
-    && value.quantidadeRequisicoes <= 2_147_483_647
-    && isSafeNonNegativeInteger(value.tokensEntrada)
-    && isSafeNonNegativeInteger(value.tokensSaida)
+    && value.quantidadeRequisicoes <= inteiroMaximo
+    && isNonNegativeLong(value.tokensEntrada)
+    && isNonNegativeLong(value.tokensSaida)
     && isValidLatency(value.latenciaMs)
     && typeof value.status === 'string'
     && statusesConsumo.has(value.status as ConsumoIa['status'])
@@ -122,21 +145,24 @@ function isPaginaConsumosIa(value: unknown): value is PaginaConsumosIa {
   if (!isRecord(value) || !Array.isArray(value.itens)) return false;
 
   if (!isSafeNonNegativeInteger(value.pagina)
+    || value.pagina > inteiroMaximo
     || !isSafeNonNegativeInteger(value.tamanho)
     || value.tamanho < 1
     || value.tamanho > 100
-    || !isSafeNonNegativeInteger(value.totalElementos)
-    || !isSafeNonNegativeInteger(value.totalPaginas)) {
+    || !isNonNegativeLong(value.totalElementos)
+    || !isSafeNonNegativeInteger(value.totalPaginas)
+    || value.totalPaginas > inteiroMaximo) {
     return false;
   }
 
-  const totalPaginasEsperado = value.totalElementos === 0
-    ? 0
-    : Math.ceil(value.totalElementos / value.tamanho);
+  const tamanho = BigInt(value.tamanho);
+  const totalPaginasEsperado = value.totalElementos === 0n
+    ? 0n
+    : (value.totalElementos + tamanho - 1n) / tamanho;
 
   return value.itens.every(isConsumoIa)
     && value.itens.length <= value.tamanho
-    && value.totalPaginas === totalPaginasEsperado;
+    && BigInt(value.totalPaginas) === totalPaginasEsperado;
 }
 
 export function normalizarDataHora(valor: string) {
@@ -205,6 +231,7 @@ export async function consultarConsumosIa(filtros: ConsultaConsumosIa, signal?: 
   const payload = await apiRequest<unknown>(`/api/v1/consumos-ia?${params.toString()}`, {
     method: 'GET',
     signal,
+    parseResponse: parseConsumosResponse,
   });
 
   if (!isPaginaConsumosIa(payload)) {
