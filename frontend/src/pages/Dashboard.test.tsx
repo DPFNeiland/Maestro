@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
 import * as consumosModule from '../services/consumosIa';
@@ -31,6 +31,15 @@ function consultarPeriodo(
   fireEvent.click(screen.getByRole('button', { name: 'Consultar' }));
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+
+  return { promise, resolve };
+}
+
 describe('Dashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -49,6 +58,17 @@ describe('Dashboard', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('não pode ultrapassar 31 dias');
     expect(consultar).not.toHaveBeenCalled();
+  });
+
+  it('informa quando a empresa de desenvolvimento não está configurada', () => {
+    vi.stubEnv('VITE_DEV_EMPRESA_ID', '');
+
+    render(<Dashboard />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Configure VITE_DEV_EMPRESA_ID para habilitar a consulta local.',
+    );
+    expect(screen.queryByRole('button', { name: 'Consultar' })).not.toBeInTheDocument();
   });
 
   it('apresenta o estado vazio retornado pela API', async () => {
@@ -85,7 +105,7 @@ describe('Dashboard', () => {
   it('renderiza registros e consulta a próxima página com os mesmos filtros', async () => {
     const consultar = vi.spyOn(consumosModule, 'consultarConsumosIa')
       .mockResolvedValueOnce({
-        itens: [itemValido],
+        itens: [{ ...itemValido, tokensEntrada: Number.MAX_SAFE_INTEGER, tokensSaida: 0 }],
         pagina: 0,
         tamanho: 20,
         totalElementos: 21,
@@ -102,6 +122,7 @@ describe('Dashboard', () => {
 
     consultarPeriodo();
     expect(await screen.findByText('Editor')).toBeInTheDocument();
+    expect(screen.getByText(Number.MAX_SAFE_INTEGER.toLocaleString('pt-BR'))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
 
     await waitFor(() => {
@@ -133,5 +154,47 @@ describe('Dashboard', () => {
     unmount();
 
     expect(signalRecebido?.aborted).toBe(true);
+  });
+
+  it('não deixa uma resposta antiga sobrescrever a mais recente', async () => {
+    const primeiraResposta = createDeferred<consumosModule.PaginaConsumosIa>();
+    const segundaResposta = createDeferred<consumosModule.PaginaConsumosIa>();
+    let primeiroSignal: AbortSignal | undefined;
+    vi.spyOn(consumosModule, 'consultarConsumosIa')
+      .mockImplementationOnce((_filtros, signal) => {
+        primeiroSignal = signal;
+        return primeiraResposta.promise;
+      })
+      .mockImplementationOnce(() => segundaResposta.promise);
+    render(<Dashboard />);
+
+    consultarPeriodo();
+    const form = document.querySelector('form');
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    expect(primeiroSignal?.aborted).toBe(true);
+
+    await act(async () => {
+      segundaResposta.resolve({
+        itens: [{ ...itemValido, id: 'USAGE-RECENTE', aplicacao: 'Resultado recente' }],
+        pagina: 0,
+        tamanho: 20,
+        totalElementos: 1,
+        totalPaginas: 1,
+      });
+    });
+    expect(await screen.findByText('Resultado recente')).toBeInTheDocument();
+
+    await act(async () => {
+      primeiraResposta.resolve({
+        itens: [{ ...itemValido, id: 'USAGE-ANTIGO', aplicacao: 'Resultado antigo' }],
+        pagina: 0,
+        tamanho: 20,
+        totalElementos: 1,
+        totalPaginas: 1,
+      });
+    });
+    expect(screen.queryByText('Resultado antigo')).not.toBeInTheDocument();
+    expect(screen.getByText('Resultado recente')).toBeInTheDocument();
   });
 });
