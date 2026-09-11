@@ -6,15 +6,22 @@ import { useAuthStore } from '../../store/authStore';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
-interface LoginResponse {
-  token?: string;
-  accessToken?: string;
-  message?: string;
-}
-
 interface FormErrors {
   email?: string;
   password?: string;
+}
+
+function extrairTokenAcesso(payload: unknown) {
+  if (typeof payload !== 'object' || payload === null) return null;
+
+  const resposta = payload as Record<string, unknown>;
+  for (const candidato of [resposta.token, resposta.accessToken]) {
+    if (typeof candidato === 'string' && candidato.trim()) {
+      return candidato.trim();
+    }
+  }
+
+  return null;
 }
 
 export function LoginForm() {
@@ -55,12 +62,13 @@ export function LoginForm() {
     // esse é p enviar os dados do formulário para o endpoint de login, e lidar com a resposta, incluindo erros e armazenamento do token de autenticação.
 
     try {
-      const payload = await apiRequest<LoginResponse>('/api/login', {
+      const payload = await apiRequest<unknown>('/api/login', {
         method: 'POST',
         body: JSON.stringify({ email: normalizedEmail, password }),
+        authenticated: false,
       });
 
-      const token = payload.token ?? payload.accessToken;
+      const token = extrairTokenAcesso(payload);
       //  o token é aquilo que o servidor envia de volta para o cliente após uma autenticação bem-sucedida, e é usado para autorizar futuras requisições do cliente ao servidor. -> são as infos guardadas p saber se o usuário está logado ou não, e se ele tem permissão p acessar certas rotas ou recursos da aplicação.
       if (!token) {
         throw new Error('A resposta de autenticação não contém um token de acesso.');
