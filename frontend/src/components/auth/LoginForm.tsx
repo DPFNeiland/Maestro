@@ -1,5 +1,6 @@
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'; // mostra ou oculta as senhas, indica carregamento... UX
 import { FormEvent, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiRequest, ApiError } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../ui/Button';
@@ -19,6 +20,7 @@ interface FormErrors {
 export function LoginForm() {
   // estados do formulário de login
   const setToken = useAuthStore((state) => state.setToken);
+  const navigate = useNavigate();
   const [email, setEmail] = useState(''); //email como string
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false); //senha visível ou não
@@ -65,9 +67,7 @@ export function LoginForm() {
       }
 
       setToken(token);
-      // Temporário: o dashboard ainda é o protótipo HTML fornecido para o MVP.
-      // A navegação por papel será conectada quando os dashboards forem migrados para React.
-      window.location.href = '/ProjetoIntegradoIV.html';
+      navigate('/dashboard', { replace: true });
     } catch (caughtError) {
       setError(
         caughtError instanceof ApiError && caughtError.status === 401
