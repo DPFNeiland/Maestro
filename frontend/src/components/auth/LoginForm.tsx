@@ -20,8 +20,6 @@ interface FormErrors {
 export function LoginForm() {
   // estados do formulário de login
   const setToken = useAuthStore((state) => state.setToken);
-  const sessionExpired = useAuthStore((state) => state.sessionExpired);
-  const clearSessionExpired = useAuthStore((state) => state.clearSessionExpired);
   const navigate = useNavigate();
   const [email, setEmail] = useState(''); //email como string
   const [password, setPassword] = useState('');
@@ -33,7 +31,6 @@ export function LoginForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); 
     setError(null);
-    clearSessionExpired();
 
     const normalizedEmail = email.trim();
     const validationErrors: FormErrors = {};
@@ -139,9 +136,9 @@ export function LoginForm() {
           }
         />
 
-        {(error || sessionExpired) && (
+        {error && (
           <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-            {error ?? 'Sua sessão expirou. Entre novamente para continuar.'}
+            {error}
           </p>
         )}
 

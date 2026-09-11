@@ -8,7 +8,7 @@ describe('apiRequest', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    useAuthStore.setState({ token: null, sessionExpired: false });
+    useAuthStore.setState({ token: null });
   });
 
   afterEach(() => {
@@ -28,8 +28,28 @@ describe('apiRequest', () => {
     expect(headers.has('Content-Type')).toBe(false);
   });
 
-  it('usa o detail do ProblemDetail e encerra uma sessão expirada', async () => {
-    useAuthStore.getState().setToken('token-expirado');
+  it('configura JSON somente quando o corpo contém JSON', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiRequest('/api/teste', {
+      method: 'POST',
+      body: JSON.stringify({ nome: 'teste' }),
+    });
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((options.headers as Headers).get('Content-Type')).toBe('application/json');
+  });
+
+  it('não força JSON para outros tipos de corpo', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiRequest('/api/teste', { method: 'POST', body: new FormData() });
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((options.headers as Headers).has('Content-Type')).toBe(false);
+  });
+
+  it('usa o detail retornado em um ProblemDetail', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ detail: 'Sessão inválida.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/problem+json' },
@@ -39,7 +59,15 @@ describe('apiRequest', () => {
       message: 'Sessão inválida.',
       status: 401,
     });
-    expect(useAuthStore.getState()).toMatchObject({ token: null, sessionExpired: true });
+  });
+
+  it('transforma falhas de conexão em erro controlado', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(apiRequest('/api/teste')).rejects.toMatchObject({
+      message: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
+      status: 0,
+    });
   });
 
   it('preserva o cancelamento para o chamador', async () => {
