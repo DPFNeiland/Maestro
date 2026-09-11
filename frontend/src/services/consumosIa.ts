@@ -156,9 +156,12 @@ function isPaginaConsumosIa(value: unknown): value is PaginaConsumosIa {
   }
 
   const tamanho = BigInt(value.tamanho);
-  const totalPaginasEsperado = value.totalElementos === 0n
+  const totalPaginasCalculado = value.totalElementos === 0n
     ? 0n
     : (value.totalElementos + tamanho - 1n) / tamanho;
+  const totalPaginasEsperado = totalPaginasCalculado > BigInt(inteiroMaximo)
+    ? BigInt(inteiroMaximo)
+    : totalPaginasCalculado;
 
   return value.itens.every(isConsumoIa)
     && value.itens.length <= value.tamanho
