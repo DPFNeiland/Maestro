@@ -1,9 +1,7 @@
 /**
  * Estado global da sessão do usuário.
  *
- * O store evita passar `token` e `user` manualmente por vários componentes.
- * Neste momento ele é apenas memória da aplicação: recarregar a página limpa
- * os dados até que uma estratégia de persistência seja definida.
+ * // o zustand é p ver se o usuario está logado ou não, e se estiver logado, ele guarda o token de autenticação -> ou seja, não é p ver se está cadastrado, é aquele tempo em que vc reentra no site e ele entra direto pq o token foi salvo, mas caso tu queira reestrar de novo, ele vai pedir o login novamente, pq o token expira. Então é p ver se o usuário está logado ou não, e se estiver logado, ele guarda o token de autenticação.
  */
 import { create } from 'zustand';
 import type { AuthenticatedUser } from '../types/auth';
