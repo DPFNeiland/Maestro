@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.identidade.infrastructure.security;
 
 import espm.qsoftaigovernance.identidade.application.spi.VerificadorSenha;
+import espm.qsoftaigovernance.identidade.application.PapelAcesso;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,6 +14,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -58,8 +63,39 @@ public class JwtSecurityConfiguration {
     @Bean
     JwtDecoder jwtDecoder(SecretKey secretKey, JwtProperties properties) {
         var decoder = NimbusJwtDecoder.withSecretKey(secretKey).macAlgorithm(MacAlgorithm.HS256).build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.issuer()));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(properties.issuer()),
+                JwtSecurityConfiguration::validarClaimsObrigatorias
+        ));
         return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult validarClaimsObrigatorias(Jwt jwt) {
+        var papeis = jwt.getClaimAsStringList("roles");
+        if (!"access".equals(jwt.getClaimAsString("token_use"))
+                || jwt.getSubject() == null || jwt.getSubject().isBlank()
+                || papeis == null || papeis.size() != 1) {
+            return tokenInvalido();
+        }
+
+        final PapelAcesso papel;
+        try {
+            papel = PapelAcesso.valueOf(papeis.getFirst());
+        } catch (IllegalArgumentException exception) {
+            return tokenInvalido();
+        }
+
+        var empresaId = jwt.getClaimAsString("company_id");
+        var escopoValido = papel == PapelAcesso.PLATFORM_ADMIN
+                ? empresaId == null
+                : empresaId != null && !empresaId.isBlank();
+        return escopoValido ? OAuth2TokenValidatorResult.success() : tokenInvalido();
+    }
+
+    private static OAuth2TokenValidatorResult tokenInvalido() {
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "Claims obrigatórias do token são inválidas", null)
+        );
     }
 
     @Bean

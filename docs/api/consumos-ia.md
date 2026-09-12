@@ -12,9 +12,11 @@ integridade das referências e unicidade do identificador.
 
 **Disponível somente para desenvolvimento/testes (`dev` ou `test`).** O perfil
 `dev` escuta em `127.0.0.1` por padrão. Não expor na rede, em proxy ou túnel.
-Não há autenticação implementada: `empresaId` no payload ou na query string NÃO comprova autorização.
-Antes de publicar, integrar JWT/RBAC e extrair/validar o escopo organizacional
-no contexto autenticado, conforme a [ADR-005](../architecture/adr/ADR-005-autenticacao-jwt-rbac.md).
+Todas as operações exigem um access token JWT. O backend compara o `empresaId`
+do payload ou da query string com o claim `company_id`; diferenças retornam
+`403 Forbidden`. A conta global `PLATFORM_ADMIN` não acessa dados de consumo.
+RBAC por departamento e recurso continua pendente conforme a
+[ADR-005](../architecture/adr/ADR-005-autenticacao-jwt-rbac.md).
 Perfis que não incluem `dev` ou `test` não registram este controller.
 
 Não são adicionados carga de CSV, cadastro de referências,
@@ -24,6 +26,7 @@ cálculo de custos ou integração com provedores de IA nesta task.
 
 - `Content-Type: application/json`
 - `Accept: application/json` (ou `*/*`)
+- `Authorization: Bearer <access-token>`
 - Corpo: objeto JSON. Não enviar lista, prompts, respostas, conversas ou campos extras.
 - Campos desconhecidos, JSON malformado e números fracionários para contadores são rejeitados.
 - Use tipos JSON nativos: números sem aspas e identificadores como strings.
@@ -186,7 +189,7 @@ a presença de `id` seleciona a consulta individual.
 
 | Parâmetro | Obrigatório | Regra |
 | --- | --- | --- |
-| `empresaId` | Sim | Mesmo formato da consulta individual; filtro de escopo local, não autorização. |
+| `empresaId` | Sim | Mesmo formato da consulta individual; deve coincidir com o `company_id` do JWT. |
 | `inicio` | Sim | Data/hora local válida em `uuuu-MM-dd'T'HH:mm:ss`, anos `0001–9999`, sem fuso/fração; inclusivo. |
 | `fim` | Sim | Mesmo formato de `inicio`; exclusivo e posterior ao início. Aceita também o limite final exato `+10000-01-01T00:00:00`. |
 | `pagina` | Não | Inteiro a partir de zero; padrão `0`. |
