@@ -1,0 +1,270 @@
+package espm.qsoftaigovernance.identidade;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=jdbc:h2:mem:qsoft_auth_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
+        "server.address=127.0.0.1"
+})
+@ActiveProfiles("test")
+class AutenticacaoEndpointTests {
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10)).build();
+    private static final String SENHA = "senha-valida";
+
+    @Value("${local.server.port}")
+    private int porta;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
+    private String prefixo;
+
+    @BeforeEach
+    void prepararUsuario() {
+        prefixo = "AUTH-" + UUID.randomUUID().toString().substring(0, 12);
+        jdbcTemplate.update("""
+                INSERT INTO companies (company_id, company_name, industry, company_size, employee_count)
+                VALUES (?, 'Empresa Auth', 'Tecnologia', 'Pequena', 1)
+                """, empresaId());
+        jdbcTemplate.update("""
+                INSERT INTO departments (department_id, company_id, department_name)
+                VALUES (?, ?, 'Engenharia')
+                """, departamentoId(), empresaId());
+        jdbcTemplate.update("""
+                INSERT INTO employees (employee_id, company_id, department_id, job_role, seniority,
+                                       hire_date, cost_center, active)
+                VALUES (?, ?, ?, 'Desenvolvedor', 'Pleno', DATE '2026-01-01', NULL, TRUE)
+                """, usuarioId(), empresaId(), departamentoId());
+        jdbcTemplate.update("""
+                INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash, active)
+                VALUES (?, ?, ?, ?, TRUE)
+                """, usuarioId(), empresaId(), email(), passwordEncoder.encode(SENHA));
+    }
+
+    @AfterEach
+    void removerUsuario() {
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", usuarioId());
+        jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", usuarioId());
+        jdbcTemplate.update("DELETE FROM employees WHERE employee_id = ?", usuarioId());
+        jdbcTemplate.update("DELETE FROM departments WHERE department_id = ?", departamentoId());
+        jdbcTemplate.update("DELETE FROM companies WHERE company_id = ?", empresaId());
+    }
+
+    @Test
+    void loginValidoEmiteTokensComExpiracaoEJwtUtilizavel() throws Exception {
+        var resposta = login(email().toUpperCase(Locale.ROOT), SENHA);
+
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        assertThat(resposta.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        var corpo = json.readTree(resposta.body());
+        var accessToken = corpo.get("accessToken").asString();
+        var refreshToken = corpo.get("refreshToken").asString();
+        assertThat(accessToken).isNotBlank();
+        assertThat(refreshToken).isNotBlank().isNotEqualTo(accessToken);
+        assertThat(corpo.get("tokenType").asString()).isEqualTo("Bearer");
+        assertThat(Instant.parse(corpo.get("accessTokenExpiresAt").asString())).isAfter(Instant.now());
+        assertThat(Instant.parse(corpo.get("refreshTokenExpiresAt").asString()))
+                .isAfter(Instant.parse(corpo.get("accessTokenExpiresAt").asString()));
+
+        var jwt = jwtDecoder.decode(accessToken);
+        assertThat(jwt.getSubject()).isEqualTo(usuarioId());
+        assertThat(jwt.getIssuer().toString()).isEqualTo("https://qsoft.local");
+        assertThat(jwt.getClaimAsString("company_id")).isEqualTo(empresaId());
+        assertThat(jwt.getClaimAsString("token_use")).isEqualTo("access");
+
+        var hashPersistido = jdbcTemplate.queryForObject(
+                "SELECT token_hash FROM refresh_tokens WHERE user_id = ?", String.class, usuarioId());
+        assertThat(hashPersistido).hasSize(64).doesNotContain(refreshToken);
+        assertThat(acessarEndpointProtegido(accessToken).statusCode()).isEqualTo(200);
+        assertThat(acessarEndpointProtegido(null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void credenciaisInvalidasRetornam401SemEmitirToken() throws Exception {
+        for (var resposta : List.of(
+                login(email(), "senha-incorreta"),
+                login("inexistente@example.com", SENHA)
+        )) {
+            assertThat(resposta.statusCode()).isEqualTo(401);
+            assertThat(resposta.body()).doesNotContain("accessToken", "refreshToken", SENHA);
+        }
+        assertThat(quantidadeRefreshTokens()).isZero();
+    }
+
+    @Test
+    void refreshValidoRotacionaTokenEImpedeReuso() throws Exception {
+        var primeiraSessao = corpo(login(email(), SENHA));
+        var refreshAntigo = primeiraSessao.get("refreshToken").asString();
+
+        var resposta = refresh(refreshAntigo);
+
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        var novaSessao = corpo(resposta);
+        assertThat(novaSessao.get("accessToken").asString())
+                .isNotBlank().isNotEqualTo(primeiraSessao.get("accessToken").asString());
+        assertThat(novaSessao.get("refreshToken").asString()).isNotEqualTo(refreshAntigo);
+        assertThat(refresh(refreshAntigo).statusCode()).isEqualTo(401);
+        assertThat(quantidadeRefreshTokens()).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NOT NULL",
+                Integer.class,
+                usuarioId()
+        )).isOne();
+    }
+
+    @Test
+    void refreshExpiradoRetorna401() throws Exception {
+        var refreshToken = corpo(login(email(), SENHA)).get("refreshToken").asString();
+        var agora = OffsetDateTime.now(ZoneOffset.UTC);
+        jdbcTemplate.update("""
+                UPDATE refresh_tokens
+                SET created_at = ?, expires_at = ?
+                WHERE user_id = ?
+                """, agora.minusHours(2), agora.minusHours(1), usuarioId());
+
+        assertThat(refresh(refreshToken).statusCode()).isEqualTo(401);
+        assertThat(quantidadeRefreshTokens()).isOne();
+    }
+
+    @Test
+    void logoutRevogaRefreshTokenEImpedeNovaSessao() throws Exception {
+        var refreshToken = corpo(login(email(), SENHA)).get("refreshToken").asString();
+        var respostaLogout = post("/api/logout", json.createObjectNode().put("refreshToken", refreshToken));
+
+        assertThat(respostaLogout.statusCode()).isEqualTo(204);
+        assertThat(respostaLogout.body()).isEmpty();
+        assertThat(refresh(refreshToken).statusCode()).isEqualTo(401);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT revoked_at FROM refresh_tokens WHERE user_id = ?",
+                OffsetDateTime.class,
+                usuarioId()
+        )).isNotNull();
+    }
+
+    @Test
+    void jwtExpiradoOuComAssinaturaAlteradaNaoAcessaEndpointProtegido() throws Exception {
+        var agora = Instant.now();
+        var claimsExpiradas = JwtClaimsSet.builder()
+                .issuer("https://qsoft.local")
+                .subject(usuarioId())
+                .issuedAt(agora.minus(Duration.ofMinutes(3)))
+                .expiresAt(agora.minus(Duration.ofMinutes(2)))
+                .claim("company_id", empresaId())
+                .claim("token_use", "access")
+                .build();
+        var expirado = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(),
+                claimsExpiradas
+        )).getTokenValue();
+
+        var valido = corpo(login(email(), SENHA)).get("accessToken").asString();
+        var posicao = valido.length() - 10;
+        var adulterado = valido.substring(0, posicao)
+                + (valido.charAt(posicao) == 'a' ? 'b' : 'a')
+                + valido.substring(posicao + 1);
+
+        assertThat(acessarEndpointProtegido(expirado).statusCode()).isEqualTo(401);
+        assertThat(acessarEndpointProtegido(adulterado).statusCode()).isEqualTo(401);
+    }
+
+    private HttpResponse<String> login(String email, String senha) throws Exception {
+        return post("/api/login", json.createObjectNode().put("email", email).put("password", senha));
+    }
+
+    private HttpResponse<String> refresh(String refreshToken) throws Exception {
+        return post("/api/refresh", json.createObjectNode().put("refreshToken", refreshToken));
+    }
+
+    private HttpResponse<String> post(String caminho, ObjectNode payload) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + caminho))
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)))
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> acessarEndpointProtegido(String accessToken) throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + porta + "/api/v1/consumos-ia"
+                + "?empresaId=" + empresaId()
+                + "&inicio=2026-01-01T00:00:00&fim=2026-01-02T00:00:00");
+        var builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json").GET();
+        if (accessToken != null) {
+            builder.header("Authorization", "Bearer " + accessToken);
+        }
+        return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode corpo(HttpResponse<String> resposta) {
+        assertThat(resposta.statusCode()).withFailMessage("Resposta inesperada: %s", resposta.body()).isEqualTo(200);
+        return json.readTree(resposta.body());
+    }
+
+    private int quantidadeRefreshTokens() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, usuarioId());
+    }
+
+    private String empresaId() {
+        return prefixo + "-C";
+    }
+
+    private String departamentoId() {
+        return prefixo + "-D";
+    }
+
+    private String usuarioId() {
+        return prefixo + "-U";
+    }
+
+    private String email() {
+        return prefixo.toLowerCase(Locale.ROOT) + "@example.com";
+    }
+}

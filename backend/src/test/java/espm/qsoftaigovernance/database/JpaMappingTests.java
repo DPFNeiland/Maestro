@@ -1,5 +1,7 @@
 package espm.qsoftaigovernance.database;
 
+import espm.qsoftaigovernance.identidade.infrastructure.persistence.RefreshTokenJpaEntity;
+import espm.qsoftaigovernance.identidade.infrastructure.persistence.UsuarioAutenticacaoJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.DepartamentoFerramentaAprovadaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.EventoSegurancaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.FaturamentoIaJpaEntity;
@@ -51,7 +53,9 @@ class JpaMappingTests {
             DeploymentJpaEntity.class,
             IssueJpaEntity.class,
             PullRequestJpaEntity.class,
-            TreinamentoJpaEntity.class
+            TreinamentoJpaEntity.class,
+            UsuarioAutenticacaoJpaEntity.class,
+            RefreshTokenJpaEntity.class
     );
 
     @Autowired
