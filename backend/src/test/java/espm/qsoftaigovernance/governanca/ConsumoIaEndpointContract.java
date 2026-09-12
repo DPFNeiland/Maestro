@@ -57,6 +57,7 @@ abstract class ConsumoIaEndpointContract {
 
     private String prefixo;
     private String accessToken;
+    private String accessTokenEmpresaB;
 
     @BeforeEach
     void prepararReferencias() throws Exception {
@@ -88,18 +89,24 @@ abstract class ConsumoIaEndpointContract {
                     VALUES (?, ?, 'Modelo HTTP', 'Família HTTP')
                     """, id("M" + grupo), id("T" + grupo));
         }
-        jdbcTemplate.update("""
-                INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash, active)
-                VALUES (?, ?, ?, ?, TRUE)
-                """, id("EA"), id("CA"), emailTeste(), passwordEncoder.encode("senha-teste"));
-        accessToken = autenticar();
+        for (var grupo : new String[]{"A", "B"}) {
+            jdbcTemplate.update("""
+                    INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash, active)
+                    VALUES (?, ?, ?, ?, TRUE)
+                    """, id("E" + grupo), id("C" + grupo), emailTeste(grupo),
+                    passwordEncoder.encode("senha-teste"));
+        }
+        accessToken = autenticar("A");
+        accessTokenEmpresaB = autenticar("B");
     }
 
     @AfterEach
     void removerSomenteOsDadosDoTeste() {
-        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", id("EA"));
-        jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", id("EA"));
         for (var grupo : new String[]{"A", "B"}) {
+            jdbcTemplate.update("DELETE FROM authentication_login_events WHERE email_normalized = ?",
+                    emailTeste(grupo));
+            jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", id("E" + grupo));
+            jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", id("E" + grupo));
             // Somente os registros das empresas criadas por este teste.
             jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE company_id = ?", id("C" + grupo));
             jdbcTemplate.update("DELETE FROM ai_models WHERE model_id = ?", id("M" + grupo));
@@ -356,7 +363,7 @@ abstract class ConsumoIaEndpointContract {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"empresaId", "colaboradorId", "departamentoId", "ferramentaId", "modeloId", "projetoId"})
+    @ValueSource(strings = {"colaboradorId", "departamentoId", "ferramentaId", "modeloId", "projetoId"})
     void referenciaInexistenteRetorna422ComRollback(String campo) throws Exception {
         assertErro(post(payloadValido().put(campo, id("INEXISTENTE"))), 422);
         assertThat(quantidadeGravada()).isZero();
@@ -408,7 +415,7 @@ abstract class ConsumoIaEndpointContract {
         assertThat(post(payloadValido()).statusCode()).isEqualTo(201);
         var antes = dadosDoTeste();
         var ausente = get("/" + id("INEXISTENTE"), Map.of("empresaId", id("CA")));
-        var outraEmpresa = get("/" + id("U"), Map.of("empresaId", id("CB")));
+        var outraEmpresa = get("/" + id("U"), Map.of("empresaId", id("CB")), accessTokenEmpresaB);
         for (var resposta : java.util.List.of(ausente, outraEmpresa)) {
             assertErro(resposta, 404);
             assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("CONSUMO_NAO_ENCONTRADO");
@@ -457,10 +464,26 @@ abstract class ConsumoIaEndpointContract {
         assertThat(padrao.get("itens").size()).isEqualTo(3);
         parametros = parametrosConsulta();
         parametros.put("empresaId", id("CB"));
-        var empresaB = json.readTree(get("", parametros).body());
+        var empresaB = json.readTree(get("", parametros, accessTokenEmpresaB).body());
         assertThat(empresaB.get("totalElementos").asLong()).isOne();
         assertThat(empresaB.get("itens").get(0).get("id").asString()).isEqualTo(id("UB"));
         assertThat(dadosDoTeste()).isEqualTo(antes);
+    }
+
+    @Test
+    void tokenDeUmaEmpresaNaoConsultaNemRegistraDadosDeOutra() throws Exception {
+        var parametros = parametrosConsulta();
+        parametros.put("empresaId", id("CB"));
+        assertErro(get("", parametros), 403);
+
+        var payloadEmpresaB = payloadValido().put("id", id("NEGADO"))
+                .put("empresaId", id("CB")).put("colaboradorId", id("EB"))
+                .put("departamentoId", id("DB")).put("projetoId", id("PB"))
+                .put("ferramentaId", id("TB")).put("modeloId", id("MB"));
+        assertErro(post(payloadEmpresaB), 403);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ?", Integer.class, id("NEGADO")
+        )).isZero();
     }
 
     @Test
@@ -597,7 +620,7 @@ abstract class ConsumoIaEndpointContract {
                 .put("empresaId", id("C" + grupo)).put("colaboradorId", id("E" + grupo))
                 .put("departamentoId", id("D" + grupo)).put("projetoId", id("P" + grupo))
                 .put("ferramentaId", id("T" + grupo)).put("modeloId", id("M" + grupo));
-        assertThat(post(payload).statusCode()).isEqualTo(201);
+        assertThat(post(payload, "B".equals(grupo) ? accessTokenEmpresaB : accessToken).statusCode()).isEqualTo(201);
     }
 
     private java.util.List<Map<String, Object>> dadosDoTeste() {
@@ -614,14 +637,22 @@ abstract class ConsumoIaEndpointContract {
     }
 
     private HttpResponse<String> get(String caminho, Map<String, String> parametros) throws Exception {
+        return get(caminho, parametros, accessToken);
+    }
+
+    private HttpResponse<String> get(
+            String caminho,
+            Map<String, String> parametros,
+            String token
+    ) throws Exception {
         var query = parametros.entrySet().stream()
                 .map(item -> URLEncoder.encode(item.getKey(), StandardCharsets.UTF_8) + "="
                         + URLEncoder.encode(item.getValue(), StandardCharsets.UTF_8))
                 .collect(java.util.stream.Collectors.joining("&"));
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/v1/consumos-ia"
-                        + caminho + (query.isEmpty() ? "" : "?" + query)))
+                + caminho + (query.isEmpty() ? "" : "?" + query)))
                 .timeout(Duration.ofSeconds(10)).header("Accept", "application/json")
-                .header("Authorization", "Bearer " + accessToken).GET().build();
+                .header("Authorization", "Bearer " + token).GET().build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
@@ -649,18 +680,26 @@ abstract class ConsumoIaEndpointContract {
         return enviar(json.writeValueAsString(payload), "application/json", "application/json");
     }
 
+    private HttpResponse<String> post(ObjectNode payload, String token) throws Exception {
+        return enviar(json.writeValueAsString(payload), "application/json", "application/json", token);
+    }
+
     private HttpResponse<String> enviar(String corpo, String contentType, String accept) throws Exception {
+        return enviar(corpo, contentType, accept, accessToken);
+    }
+
+    private HttpResponse<String> enviar(String corpo, String contentType, String accept, String token) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/v1/consumos-ia"))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", contentType)
                 .header("Accept", accept)
-                .header("Authorization", "Bearer " + accessToken)
+                .header("Authorization", "Bearer " + token)
                 .POST(HttpRequest.BodyPublishers.ofString(corpo)).build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private String autenticar() throws Exception {
-        var payload = json.createObjectNode().put("email", emailTeste()).put("password", "senha-teste");
+    private String autenticar(String grupo) throws Exception {
+        var payload = json.createObjectNode().put("email", emailTeste(grupo)).put("password", "senha-teste");
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/login"))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
@@ -672,8 +711,9 @@ abstract class ConsumoIaEndpointContract {
         return json.readTree(resposta.body()).get("accessToken").asString();
     }
 
-    private String emailTeste() {
-        return prefixo.toLowerCase(java.util.Locale.ROOT) + "@example.com";
+    private String emailTeste(String grupo) {
+        return prefixo.toLowerCase(java.util.Locale.ROOT) + "-" + grupo.toLowerCase(java.util.Locale.ROOT)
+                + "@example.com";
     }
 
     private void assertErro(HttpResponse<String> resposta, int status) {

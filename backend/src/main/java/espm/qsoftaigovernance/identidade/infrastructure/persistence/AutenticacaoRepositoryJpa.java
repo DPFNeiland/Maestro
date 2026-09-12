@@ -28,8 +28,8 @@ public class AutenticacaoRepositoryJpa implements AutenticacaoRepository {
     }
 
     @Override
-    public Optional<Usuario> buscarUsuarioPorEmail(String emailNormalizado) {
-        return usuarios.findByEmailNormalizado(emailNormalizado).map(AutenticacaoRepositoryJpa::mapearUsuario);
+    public Optional<Usuario> buscarUsuarioPorEmailParaAtualizacao(String emailNormalizado) {
+        return usuarios.buscarPorEmailParaAtualizacao(emailNormalizado).map(this::mapearUsuario);
     }
 
     @Override
@@ -64,7 +64,43 @@ public class AutenticacaoRepositoryJpa implements AutenticacaoRepository {
         refreshTokens.findById(id).orElseThrow().revogar(revogadoEm);
     }
 
-    private static Usuario mapearUsuario(UsuarioAutenticacaoJpaEntity usuario) {
-        return new Usuario(usuario.getId(), usuario.getEmpresaId(), usuario.getSenhaHash(), usuario.isAtivo());
+    @Override
+    public void atualizarProtecaoLogin(
+            String usuarioId,
+            int tentativasFalhas,
+            Instant janelaFalhasIniciadaEm,
+            Instant bloqueadoAte
+    ) {
+        usuarios.findById(usuarioId).orElseThrow()
+                .atualizarProtecaoLogin(tentativasFalhas, janelaFalhasIniciadaEm, bloqueadoAte);
+    }
+
+    @Override
+    public void limparProtecaoLogin(String usuarioId) {
+        usuarios.findById(usuarioId).orElseThrow().limparProtecaoLogin();
+    }
+
+    @Override
+    public void registrarEventoLogin(
+            UUID id,
+            String usuarioId,
+            String emailNormalizado,
+            ResultadoLogin resultado,
+            Instant ocorridoEm
+    ) {
+        entityManager.persist(new EventoLoginJpaEntity(id, usuarioId, emailNormalizado, resultado, ocorridoEm));
+    }
+
+    private Usuario mapearUsuario(UsuarioAutenticacaoJpaEntity usuario) {
+        return new Usuario(
+                usuario.getId(),
+                usuario.getEmpresaId(),
+                usuario.getSenhaHash(),
+                usuarios.estaEfetivamenteAtivo(usuario.getId()),
+                usuario.getPapel(),
+                usuario.getTentativasFalhas(),
+                usuario.getJanelaFalhasIniciadaEm(),
+                usuario.getBloqueadoAte()
+        );
     }
 }

@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.identidade.infrastructure.security;
 
 import espm.qsoftaigovernance.identidade.application.spi.TokenProvider;
+import espm.qsoftaigovernance.identidade.application.PapelAcesso;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -15,6 +16,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -34,17 +36,25 @@ public class JwtTokenProvider implements TokenProvider {
     }
 
     @Override
-    public AccessToken emitirAccessToken(String usuarioId, String empresaId, Instant emitidoEm) {
+    public AccessToken emitirAccessToken(
+            String usuarioId,
+            String empresaId,
+            PapelAcesso papel,
+            Instant emitidoEm
+    ) {
         var expiraEm = emitidoEm.plus(properties.accessTokenTtl());
-        var claims = JwtClaimsSet.builder()
+        var claimsBuilder = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .subject(usuarioId)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(emitidoEm)
                 .expiresAt(expiraEm)
-                .claim("company_id", empresaId)
                 .claim("token_use", "access")
-                .build();
+                .claim("roles", List.of(papel.name()));
+        if (empresaId != null) {
+            claimsBuilder.claim("company_id", empresaId);
+        }
+        var claims = claimsBuilder.build();
         var header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         var valor = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
         return new AccessToken(valor, expiraEm);

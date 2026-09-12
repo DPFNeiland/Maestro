@@ -164,7 +164,7 @@ Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernan
 
 | Módulo | Responsabilidade e implementação atual |
 | --- | --- |
-| `identidade` | Estrutura para autenticação, autorização e perfis; JWT/RBAC pendentes. |
+| `identidade` | Ciclo JWT, refresh/logout, administrador global, bloqueio de login e escopo empresarial implementados; RBAC detalhado por departamento/recurso permanece pendente. |
 | `organizacao` | Empresas, departamentos, colaboradores e projetos mapeados em JPA; exemplo estrutural de consulta. |
 | `ingestao` | Estrutura e normalizadores da base tratada; importação recorrente, lotes e rastreabilidade pendentes. |
 | `gatewayia` | Estrutura para integração com provedores; chamadas reais e avaliação de risco/custo pendentes. |
@@ -372,6 +372,22 @@ O workflow [Database integration](.github/workflows/database-integration.yml) ex
 
 Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas `backend/.env.example` sem valores sensíveis.
 
+## Autenticação JWT
+
+O backend expõe `POST /api/login`, `POST /api/refresh` e `POST /api/logout`.
+Access tokens duram 15 minutos e refresh tokens duram 7 dias por padrão. O refresh
+é opaco, persistido somente como hash e rotacionado a cada renovação.
+
+O primeiro administrador global é criado de forma idempotente quando
+`AUTH_BOOTSTRAP_ADMIN_EMAIL` e `AUTH_BOOTSTRAP_ADMIN_PASSWORD` são informados.
+A senha deve possuir entre 12 e 72 bytes UTF-8. Essa conta recebe o papel
+`PLATFORM_ADMIN`, sem vínculo com empresa, e servirá ao cadastro administrativo
+de empresas em endpoint próprio de uma task posterior.
+
+Contas corporativas recebem o papel `TENANT_USER`. Após cinco falhas dentro de
+15 minutos, a conta fica bloqueada por 15 minutos; sucessos, falhas e tentativas
+durante o bloqueio são registrados em `authentication_login_events`.
+
 ## API de consumo de IA
 
 Base local: `http://127.0.0.1:8080`. As operações passam pela camada de serviço; os controllers adaptam as requisições e respostas HTTP.
@@ -385,7 +401,7 @@ Base local: `http://127.0.0.1:8080`. As operações passam pela camada de servi�
 
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
-POST e GET usam `application/json`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
+POST e GET usam `application/json` e exigem `Authorization: Bearer <access-token>`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `401` para token ausente ou inválido, `403` para empresa fora do escopo, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
 
 Para a demonstração no Insomnia, prepare referências válidas de empresa, departamento, colaborador, ferramenta e modelo; registre um consumo por POST e consulte-o por GET individual e por período. Os testes automatizados não substituem essa preparação do banco local. O endpoint registra metadados fornecidos pelo cliente: não chama um provedor de IA nem calcula custos.
 
@@ -395,10 +411,11 @@ Payload completo, campos obrigatórios, filtros, limites, exemplos de respostas 
 
 ### Proteções atuais e limite de uso
 
-Até a implementação de JWT/RBAC, os endpoints ficam disponíveis somente nos perfis `dev` e `test`.
-O filtro `empresaId` informado localmente não comprova autorização.
-O perfil `dev` escuta em `127.0.0.1` por padrão: não publique esta API na rede nem altere
-essa proteção antes de implementar a autorização prevista na ADR-005.
+Os endpoints de consumo continuam disponíveis somente nos perfis `dev` e `test`.
+O backend compara o `empresaId` solicitado com o `company_id` do JWT; contas de
+outra empresa e o administrador global não acessam dados corporativos por essa API.
+O perfil `dev` permanece em `127.0.0.1` até que todos os módulos implementem o
+RBAC detalhado e a autorização por recurso previstos na ADR-005.
 
 ### Princípios do MVP
 

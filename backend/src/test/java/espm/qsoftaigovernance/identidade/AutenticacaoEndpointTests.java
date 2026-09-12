@@ -35,7 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:qsoft_auth_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
-        "server.address=127.0.0.1"
+        "server.address=127.0.0.1",
+        "auth.bootstrap-admin.email=admin.plataforma@example.com",
+        "auth.bootstrap-admin.password=senha-global-segura"
 })
 @ActiveProfiles("test")
 class AutenticacaoEndpointTests {
@@ -43,6 +45,8 @@ class AutenticacaoEndpointTests {
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
     private static final String SENHA = "senha-valida";
+    private static final String EMAIL_ADMIN_GLOBAL = "admin.plataforma@example.com";
+    private static final String SENHA_ADMIN_GLOBAL = "senha-global-segura";
 
     @Value("${local.server.port}")
     private int porta;
@@ -88,6 +92,8 @@ class AutenticacaoEndpointTests {
 
     @AfterEach
     void removerUsuario() {
+        jdbcTemplate.update("DELETE FROM authentication_login_events WHERE email_normalized IN (?, ?)",
+                email(), "inexistente@example.com");
         jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", usuarioId());
         jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", usuarioId());
         jdbcTemplate.update("DELETE FROM employees WHERE employee_id = ?", usuarioId());
@@ -116,6 +122,7 @@ class AutenticacaoEndpointTests {
         assertThat(jwt.getIssuer().toString()).isEqualTo("https://qsoft.local");
         assertThat(jwt.getClaimAsString("company_id")).isEqualTo(empresaId());
         assertThat(jwt.getClaimAsString("token_use")).isEqualTo("access");
+        assertThat(jwt.getClaimAsStringList("roles")).containsExactly("TENANT_USER");
 
         var hashPersistido = jdbcTemplate.queryForObject(
                 "SELECT token_hash FROM refresh_tokens WHERE user_id = ?", String.class, usuarioId());
@@ -134,6 +141,60 @@ class AutenticacaoEndpointTests {
             assertThat(resposta.body()).doesNotContain("accessToken", "refreshToken", SENHA);
         }
         assertThat(quantidadeRefreshTokens()).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM authentication_login_events WHERE result = 'FAILURE' "
+                        + "AND email_normalized IN (?, ?)",
+                Integer.class, email(), "inexistente@example.com"
+        )).isEqualTo(2);
+    }
+
+    @Test
+    void cincoFalhasBloqueiamContaPorQuinzeMinutosEAuditamTentativas() throws Exception {
+        for (var tentativa = 0; tentativa < 5; tentativa++) {
+            assertThat(login(email(), "senha-incorreta").statusCode()).isEqualTo(401);
+        }
+
+        assertThat(login(email(), SENHA).statusCode()).isEqualTo(401);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT failed_login_attempts FROM auth_users WHERE user_id = ?",
+                Integer.class, usuarioId()
+        )).isEqualTo(5);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT locked_until FROM auth_users WHERE user_id = ?",
+                OffsetDateTime.class, usuarioId()
+        )).isAfter(OffsetDateTime.now(ZoneOffset.UTC));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM authentication_login_events WHERE user_id = ? AND result = 'BLOCKED'",
+                Integer.class, usuarioId()
+        )).isOne();
+
+        jdbcTemplate.update("UPDATE auth_users SET locked_until = ? WHERE user_id = ?",
+                OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1), usuarioId());
+        assertThat(login(email(), SENHA).statusCode()).isEqualTo(200);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT failed_login_attempts FROM auth_users WHERE user_id = ?",
+                Integer.class, usuarioId()
+        )).isZero();
+    }
+
+    @Test
+    void colaboradorInativoNaoFazLoginNemRenovaSessaoExistente() throws Exception {
+        var refreshToken = corpo(login(email(), SENHA)).get("refreshToken").asString();
+        jdbcTemplate.update("UPDATE employees SET active = FALSE WHERE employee_id = ?", usuarioId());
+
+        assertThat(login(email(), SENHA).statusCode()).isEqualTo(401);
+        assertThat(refresh(refreshToken).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void administradorGlobalDoBootstrapAutenticaSemEmpresa() throws Exception {
+        var resposta = login(EMAIL_ADMIN_GLOBAL, SENHA_ADMIN_GLOBAL);
+
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        var jwt = jwtDecoder.decode(corpo(resposta).get("accessToken").asString());
+        assertThat(jwt.getClaimAsStringList("roles")).containsExactly("PLATFORM_ADMIN");
+        assertThat(jwt.hasClaim("company_id")).isFalse();
+        assertThat(acessarEndpointProtegido(jwt.getTokenValue()).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -196,6 +257,7 @@ class AutenticacaoEndpointTests {
                 .expiresAt(agora.minus(Duration.ofMinutes(2)))
                 .claim("company_id", empresaId())
                 .claim("token_use", "access")
+                .claim("roles", List.of("TENANT_USER"))
                 .build();
         var expirado = jwtEncoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(),
@@ -210,6 +272,33 @@ class AutenticacaoEndpointTests {
 
         assertThat(acessarEndpointProtegido(expirado).statusCode()).isEqualTo(401);
         assertThat(acessarEndpointProtegido(adulterado).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void jwtComTipoIncorretoOuSemEscopoObrigatorioNaoAcessaEndpointProtegido() throws Exception {
+        var agora = Instant.now();
+        var tipoIncorreto = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(),
+                JwtClaimsSet.builder()
+                        .issuer("https://qsoft.local").subject(usuarioId())
+                        .issuedAt(agora).expiresAt(agora.plusSeconds(60))
+                        .claim("company_id", empresaId())
+                        .claim("token_use", "refresh")
+                        .claim("roles", List.of("TENANT_USER"))
+                        .build()
+        )).getTokenValue();
+        var semEmpresa = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(),
+                JwtClaimsSet.builder()
+                        .issuer("https://qsoft.local").subject(usuarioId())
+                        .issuedAt(agora).expiresAt(agora.plusSeconds(60))
+                        .claim("token_use", "access")
+                        .claim("roles", List.of("TENANT_USER"))
+                        .build()
+        )).getTokenValue();
+
+        assertThat(acessarEndpointProtegido(tipoIncorreto).statusCode()).isEqualTo(401);
+        assertThat(acessarEndpointProtegido(semEmpresa).statusCode()).isEqualTo(401);
     }
 
     private HttpResponse<String> login(String email, String senha) throws Exception {
