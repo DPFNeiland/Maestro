@@ -1,9 +1,12 @@
+/** Página autenticada destinada aos dados e ações do perfil do usuário. */
 import { AppShell } from '../components/layout/AppShell';
 import { useAuthStore } from '../store/authStore';
 
 export function Profile() {
   const user = useAuthStore((state) => state.user);
 
+  // A rota já é protegida, mas esta guarda mantém o componente seguro caso
+  // seja renderizado em outro contexto no futuro.
   if (!user) return null;
 
   return (

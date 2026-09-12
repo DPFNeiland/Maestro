@@ -1,4 +1,10 @@
-import { Eye, EyeOff, LoaderCircle } from 'lucide-react'; // mostra ou oculta as senhas, indica carregamento... UX
+/**
+ * Formulário de entrada da aplicação.
+ * Coordena estado local dos campos, validação, catálogos assíncronos, login e
+ * gravação da sessão global. A apresentação visual é delegada aos componentes
+ * reutilizáveis em `components/ui`.
+ */
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { FormEvent, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login, searchAccessProfiles, searchCompanies, type AuthenticationOption } from '../../services/auth';
@@ -28,6 +34,8 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const searchCompanyRoles = useCallback(
+    // O perfil depende da empresa atual; sem empresa não existe uma busca
+    // válida para enviar ao backend.
     (query: string, signal: AbortSignal) => company
       ? searchAccessProfiles(company.id, query, signal)
       : Promise.resolve([]),
@@ -35,6 +43,8 @@ export function LoginForm() {
   );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    // A validação acontece no cliente para dar resposta imediata, mas o
+    // backend continua responsável por validar e autorizar o login.
     event.preventDefault(); 
     setError(null);
 
@@ -60,12 +70,11 @@ export function LoginForm() {
       return;
     }
 
-    // A guarda explícita também protege o envio se o formulário for alterado no futuro.
+    // Esta guarda mantém o tipo seguro mesmo após a validação acima e protege
+    // o envio caso o formulário seja alterado no futuro.
     if (!company || !role) return;
 
     setIsSubmitting(true);
-    // esse é p enviar os dados do formulário para o endpoint de login, e lidar com a resposta, incluindo erros e armazenamento do token de autenticação.
-
     try {
       const payload = await login({
         email: normalizedEmail,
@@ -74,6 +83,9 @@ export function LoginForm() {
         roleId: role.id,
       });
 
+      // O backend pode fornecer qualquer um dos dois nomes enquanto o contrato
+      // está sendo consolidado; a sessão só é criada se ambos os dados mínimos
+      // estiverem presentes.
       const token = payload.token ?? payload.accessToken;
       if (!token || !payload.user) {
         throw new Error('A resposta de autenticação não contém o contexto de acesso necessário.');

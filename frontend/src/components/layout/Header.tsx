@@ -1,3 +1,4 @@
+/** Cabeçalho autenticado com contexto da empresa, usuário e logout. */
 import { LogOut, Menu } from 'lucide-react';
 import type { AuthenticatedUser } from '../../types/auth';
 import { getInitials, roleLabel } from '../../types/auth';

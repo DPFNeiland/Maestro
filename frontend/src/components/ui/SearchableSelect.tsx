@@ -1,3 +1,8 @@
+/**
+ * Campo de seleção pesquisável conectado à API.
+ * Diferente de um `<select>` nativo, ele pesquisa opções remotamente e evita
+ * carregar catálogos inteiros no navegador.
+ */
 import { Check, ChevronDown, LoaderCircle, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AuthenticationOption } from '../../services/auth';
@@ -43,6 +48,7 @@ export function SearchableSelect({
   }, [value]);
 
   useEffect(() => {
+    // Fecha a lista quando o clique acontece fora do campo.
     function handlePointerDown(event: MouseEvent) {
       if (!containerRef.current?.contains(event.target as Node)) setIsOpen(false);
     }
@@ -52,6 +58,7 @@ export function SearchableSelect({
   }, []);
 
   useEffect(() => {
+    // Debounce reduz chamadas enquanto o usuário ainda está digitando.
     const normalizedQuery = query.trim();
     if (!isOpen || normalizedQuery.length < MINIMUM_QUERY_LENGTH || value?.name === query) {
       setOptions([]);
@@ -59,6 +66,8 @@ export function SearchableSelect({
       return;
     }
 
+    // Cada pesquisa tem seu próprio controller. Ao mudar query, o cleanup
+    // cancela a pesquisa anterior e evita respostas fora de ordem.
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setIsLoading(true);
@@ -81,6 +90,7 @@ export function SearchableSelect({
     };
   }, [isOpen, onSearch, query, value]);
 
+  // A mensagem exibida depende da prioridade: erro, query curta ou lista vazia.
   const message = searchError
     ?? (query.trim().length < MINIMUM_QUERY_LENGTH
       ? `Digite ao menos ${MINIMUM_QUERY_LENGTH} caracteres para pesquisar.`

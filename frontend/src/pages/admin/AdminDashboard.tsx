@@ -1,7 +1,7 @@
+/** Área inicial do administrador; o conteúdo analítico será adicionado aqui. */
 import { AppShell } from '../../components/layout/AppShell';
 import { useAuthStore } from '../../store/authStore';
 
-/** The admin dashboard content will be composed here in the next delivery. */
 export function AdminDashboard() {
   const user = useAuthStore((state) => state.user);
 
