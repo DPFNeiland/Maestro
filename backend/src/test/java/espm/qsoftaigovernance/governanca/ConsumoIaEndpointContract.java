@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -51,10 +52,14 @@ abstract class ConsumoIaEndpointContract {
     @Autowired
     private ConsultarConsumoIaUseCase consultarConsumo;
 
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     private String prefixo;
+    private String accessToken;
 
     @BeforeEach
-    void prepararReferencias() {
+    void prepararReferencias() throws Exception {
         prefixo = "HTTP-" + UUID.randomUUID().toString().substring(0, 12);
         for (var grupo : new String[]{"A", "B"}) {
             jdbcTemplate.update("""
@@ -83,10 +88,17 @@ abstract class ConsumoIaEndpointContract {
                     VALUES (?, ?, 'Modelo HTTP', 'Família HTTP')
                     """, id("M" + grupo), id("T" + grupo));
         }
+        jdbcTemplate.update("""
+                INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash, active)
+                VALUES (?, ?, ?, ?, TRUE)
+                """, id("EA"), id("CA"), emailTeste(), passwordEncoder.encode("senha-teste"));
+        accessToken = autenticar();
     }
 
     @AfterEach
     void removerSomenteOsDadosDoTeste() {
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", id("EA"));
+        jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", id("EA"));
         for (var grupo : new String[]{"A", "B"}) {
             // Somente os registros das empresas criadas por este teste.
             jdbcTemplate.update("DELETE FROM ai_usage_logs WHERE company_id = ?", id("C" + grupo));
@@ -553,7 +565,8 @@ abstract class ConsumoIaEndpointContract {
     void getRejeitaAcceptIncompativel() throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta
                         + "/api/v1/consumos-ia/" + id("U") + "?empresaId=" + id("CA")))
-                .timeout(Duration.ofSeconds(10)).header("Accept", "text/plain").GET().build();
+                .timeout(Duration.ofSeconds(10)).header("Accept", "text/plain")
+                .header("Authorization", "Bearer " + accessToken).GET().build();
         var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         assertErro(resposta, 406);
         assertThat(json.readTree(resposta.body()).get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
@@ -569,6 +582,7 @@ abstract class ConsumoIaEndpointContract {
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta
                             + "/api/v1/consumos-ia" + caminho + "?empresaId=" + id("CA")))
                     .timeout(Duration.ofSeconds(10)).header("Accept", "application/json")
+                    .header("Authorization", "Bearer " + accessToken)
                     .method(metodo, HttpRequest.BodyPublishers.noBody()).build();
             var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
             assertErro(resposta, 405);
@@ -606,7 +620,8 @@ abstract class ConsumoIaEndpointContract {
                 .collect(java.util.stream.Collectors.joining("&"));
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/v1/consumos-ia"
                         + caminho + (query.isEmpty() ? "" : "?" + query)))
-                .timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
+                .timeout(Duration.ofSeconds(10)).header("Accept", "application/json")
+                .header("Authorization", "Bearer " + accessToken).GET().build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
@@ -639,8 +654,26 @@ abstract class ConsumoIaEndpointContract {
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", contentType)
                 .header("Accept", accept)
+                .header("Authorization", "Bearer " + accessToken)
                 .POST(HttpRequest.BodyPublishers.ofString(corpo)).build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String autenticar() throws Exception {
+        var payload = json.createObjectNode().put("email", emailTeste()).put("password", "senha-teste");
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/login"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
+        var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(resposta.statusCode()).withFailMessage("Falha ao autenticar o contrato: %s", resposta.body())
+                .isEqualTo(200);
+        return json.readTree(resposta.body()).get("accessToken").asString();
+    }
+
+    private String emailTeste() {
+        return prefixo.toLowerCase(java.util.Locale.ROOT) + "@example.com";
     }
 
     private void assertErro(HttpResponse<String> resposta, int status) {
