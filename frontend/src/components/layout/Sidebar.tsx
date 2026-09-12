@@ -1,3 +1,9 @@
+/**
+ * Menu lateral reutilizável.
+ * Em telas pequenas ele funciona como drawer; em telas grandes permanece
+ * visível. Os itens vêm de `navigation.ts`, portanto este componente não
+ * precisa conhecer as regras de cada papel.
+ */
 import { X } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import type { NavigationItem } from './navigation';
@@ -42,6 +48,8 @@ export function Sidebar({ items, isMobileOpen, onClose }: SidebarProps) {
               const Icon = item.icon;
               const itemClassName = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-4 text-left font-inter text-sm font-semibold transition';
 
+              // Itens futuros aparecem na arquitetura, mas não navegam para
+              // páginas inexistentes enquanto ainda estão desabilitados.
               if (item.disabled || !item.to) {
                 return (
                   <li key={item.label}>

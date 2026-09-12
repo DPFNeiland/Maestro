@@ -1,3 +1,4 @@
+/** Tema visual compartilhado: cores e famílias tipográficas do Maestro. */
 import type { Config } from 'tailwindcss';
 
 export default {
@@ -21,5 +22,3 @@ export default {
   },
   plugins: [],
 } satisfies Config;
-// o tailwind é um framework CSS que permite criar interfaces de usuário de forma rápida e eficiente, utilizando classes utilitárias pré-definidas.
-// no arquivo tailwind.config.ts, você pode personalizar as cores, fontes e outros aspectos do framework para atender às necessidades do seu projeto.

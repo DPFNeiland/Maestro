@@ -1,3 +1,7 @@
+/**
+ * Configuração declarativa da navegação.
+ * O mesmo Sidebar recebe listas diferentes conforme o papel do usuário.
+ */
 import type { LucideIcon } from 'lucide-react';
 import {
   BarChart3,

@@ -1,3 +1,8 @@
+/**
+ * Moldura comum das telas autenticadas.
+ * Dashboard e perfil fornecem apenas seu conteúdo; este componente fornece
+ * menu lateral, cabeçalho, área rolável e comportamento de logout.
+ */
 import { type PropsWithChildren, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
@@ -17,6 +22,8 @@ export function AppShell({ children, user }: AppShellProps) {
   const navigate = useNavigate();
 
   function handleLogout() {
+    // Primeiro removemos a sessão; depois trocamos a URL para impedir que a
+    // tela protegida continue visível após o logout.
     logout();
     navigate('/login', { replace: true });
   }

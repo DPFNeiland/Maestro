@@ -1,3 +1,4 @@
+/** Tipos e regras compartilhadas pelo fluxo de autenticação. */
 export type UserRole = 'ADMIN' | 'MANAGER' | 'COLLABORATOR';
 
 export interface AuthenticatedUser {
@@ -23,6 +24,7 @@ export const dashboardPathByRole: Record<UserRole, string> = {
 };
 
 export function getInitials(name: string) {
+  // O cabeçalho usa no máximo duas iniciais para manter o avatar compacto.
   return name
     .trim()
     .split(/\s+/)

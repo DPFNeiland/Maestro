@@ -1,3 +1,9 @@
+/**
+ * Cliente HTTP compartilhado pela aplicação.
+ *
+ * Os serviços específicos, como `auth.ts`, chamam `apiRequest` em vez de
+ * repetir `fetch`, headers e tratamento de erros em cada arquivo.
+ */
 import { useAuthStore } from '../store/authStore';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? '';
@@ -14,6 +20,8 @@ export class ApiError extends Error {
 }
 
 function getErrorMessage(status: number, payload: unknown) {
+  // Primeiro aproveitamos uma mensagem enviada pelo backend. Se ela não
+  // existir, usamos uma mensagem padrão baseada no status HTTP.
   if (
     payload &&
     typeof payload === 'object' &&
@@ -45,6 +53,8 @@ function getErrorMessage(status: number, payload: unknown) {
 }
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  // O tipo genérico T permite que cada chamada declare o formato esperado da
+  // resposta, mantendo a função HTTP reutilizável.
   const token = useAuthStore.getState().token;
   const headers = new Headers(options.headers);
 
@@ -64,6 +74,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers,
     });
   } catch (caughtError) {
+    // AbortError é intencional em buscas canceláveis e deve continuar sendo
+    // tratado pelo componente que iniciou a requisição.
     if (caughtError instanceof DOMException && caughtError.name === 'AbortError') {
       throw caughtError;
     }
@@ -78,6 +90,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
+    // Centralizar esta conversão faz todos os serviços tratarem erros da mesma
+    // maneira e permite ao componente consultar o status em `ApiError`.
     throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
   }
 

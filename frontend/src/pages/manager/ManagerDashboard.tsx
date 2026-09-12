@@ -1,7 +1,7 @@
+/** Área inicial do gestor; receberá indicadores e dados da equipe. */
 import { AppShell } from '../../components/layout/AppShell';
 import { useAuthStore } from '../../store/authStore';
 
-/** The manager dashboard content will be composed here in the next delivery. */
 export function ManagerDashboard() {
   const user = useAuthStore((state) => state.user);
 

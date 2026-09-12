@@ -1,3 +1,9 @@
+/**
+ * Mapa central das URLs da aplicação.
+ *
+ * Este arquivo decide qual página renderizar, enquanto `ProtectedRoute` e
+ * `RoleRoute` decidem se o usuário pode chegar até essa página.
+ */
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Login } from '../pages/Login';
 import { Profile } from '../pages/Profile';
@@ -10,6 +16,8 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { RoleRoute } from './RoleRoute';
 
 function DashboardRedirect() {
+  // `/dashboard` é uma entrada genérica; o papel do usuário determina o
+  // dashboard real para o qual ele deve ser enviado.
   const user = useAuthStore((state) => state.user);
   return <Navigate to={user ? dashboardPathByRole[user.role] : '/login'} replace />;
 }

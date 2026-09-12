@@ -1,3 +1,4 @@
+/** Página pública que combina o layout de autenticação e o formulário de login. */
 import { LoginForm } from '../components/auth/LoginForm';
 import { AuthLayout } from '../components/layout/AuthLayout';
 
@@ -8,4 +9,3 @@ export function Login() {
     </AuthLayout>
   );
 }
-// o arquivo Login.tsx é a página de login da aplicação, que utiliza o componente AuthLayout para fornecer um layout consistente e o componente LoginForm para renderizar o formulário de login.
