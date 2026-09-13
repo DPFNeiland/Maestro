@@ -384,9 +384,13 @@ A senha deve possuir entre 12 e 72 bytes UTF-8. Essa conta recebe o papel
 `PLATFORM_ADMIN`, sem vínculo com empresa, e servirá ao cadastro administrativo
 de empresas em endpoint próprio de uma task posterior.
 
-Contas corporativas recebem o papel `TENANT_USER`. Após cinco falhas dentro de
-15 minutos, a conta fica bloqueada por 15 minutos; sucessos, falhas e tentativas
-durante o bloqueio são registrados em `authentication_login_events`.
+Contas corporativas recebem o papel `TENANT_USER`. Por padrão, cinco falhas em
+15 minutos bloqueiam a conta por 15 minutos; limiar, janela e duração são
+configuráveis por ambiente. Login, refresh, logout, bloqueios e revogações são
+registrados em `authentication_login_events`, sem senhas ou tokens. A consulta
+técnica `GET /api/admin/authentication-events` é exclusiva do administrador
+global. A regra completa e os filtros estão no
+[contrato de autenticação, bloqueio e auditoria](docs/api/autenticacao.md).
 
 ## API de consumo de IA
 
