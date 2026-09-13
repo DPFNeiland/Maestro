@@ -5,7 +5,9 @@ import espm.qsoftaigovernance.gatewayia.application.FalhaProvedorIaException;
 import espm.qsoftaigovernance.gatewayia.application.internal.GerarRespostaIaService;
 import espm.qsoftaigovernance.gatewayia.application.spi.MetadadoUsoIaRepository;
 import espm.qsoftaigovernance.gatewayia.application.spi.ProvedorIa;
+import espm.qsoftaigovernance.gatewayia.domain.MetadadoUsoIa;
 import espm.qsoftaigovernance.gatewayia.domain.MetadadoUsoIa.CategoriaRisco;
+import espm.qsoftaigovernance.gatewayia.domain.MetadadoUsoIa.Status;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.MotivoTermino;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.Resultado;
@@ -27,6 +29,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +44,7 @@ class MetadadoUsoIaPersistenceTests {
     private static final String TENANT = "META-C01";
     private static final String USUARIO = "META-E01";
     private static final String PROMPT_SIGILOSO = "PROMPT-INTEGRAL-NAO-PERSISTIR-7f71";
+    private static final String PROMPT_ERRO_SIGILOSO = "PROMPT ERRO INTEGRAL NAO PERSISTIR 4e91";
     private static final String RESPOSTA_SIGILOSA = "RESPOSTA-INTEGRAL-NAO-PERSISTIR-4b20";
     private static final Instant AGORA = Instant.parse("2026-09-13T14:00:00Z");
 
@@ -88,7 +93,7 @@ class MetadadoUsoIaPersistenceTests {
         );
         assertThatThrownBy(() -> servico.gerar(
                 new ContextoUsoIa(TENANT, USUARIO, null),
-                new SolicitacaoIa(null, "ERRO-CONTROLADO", 100)
+                new SolicitacaoIa(null, PROMPT_ERRO_SIGILOSO, 100)
         )).isInstanceOf(FalhaProvedorIaException.class);
 
         var concluida = registroPorStatus("CONCLUIDA");
@@ -101,32 +106,79 @@ class MetadadoUsoIaPersistenceTests {
                 .containsEntry("output_tokens", 8L)
                 .containsEntry("risk_category", "BAIXO")
                 .containsEntry("external_request_id", "resp_controlada");
-        assertThat(concluida.get("cost_usd")).isNull();
+        assertThat((BigDecimal) concluida.get("cost_usd")).isEqualByComparingTo("0.00042000");
         assertThat((BigDecimal) concluida.get("latency_ms")).isEqualByComparingTo("42.000");
         assertThat(concluida.get("occurred_at")).isNotNull();
 
         var bloqueada = registroPorStatus("BLOQUEADA");
-        assertThat(bloqueada).containsEntry("risk_category", "ALTO");
+        assertThat(bloqueada)
+                .containsEntry("company_id", TENANT)
+                .containsEntry("user_id", USUARIO)
+                .containsEntry("provider", "openai")
+                .containsEntry("model", "gpt-4o-mini")
+                .containsEntry("risk_category", "ALTO");
         assertThat(bloqueada.get("input_tokens")).isNull();
         assertThat(bloqueada.get("output_tokens")).isNull();
         assertThat(bloqueada.get("cost_usd")).isNull();
+        assertThat(bloqueada.get("latency_ms")).isNull();
 
         var erro = registroPorStatus("ERRO");
         assertThat(erro)
+                .containsEntry("company_id", TENANT)
+                .containsEntry("user_id", USUARIO)
+                .containsEntry("provider", "openai")
+                .containsEntry("model", "gpt-4o-mini")
                 .containsEntry("error_type", "LIMITE")
                 .containsEntry("error_code", "rate_limit_exceeded")
                 .containsEntry("external_request_id", "req_erro_controlado");
         assertThat(erro.get("input_tokens")).isNull();
         assertThat(erro.get("cost_usd")).isNull();
+        assertThat((BigDecimal) erro.get("latency_ms")).isGreaterThanOrEqualTo(BigDecimal.ZERO);
 
         var registrosPersistidos = jdbcTemplate.queryForList("SELECT * FROM ai_gateway_usage_metadata");
         assertThat(registrosPersistidos).hasSize(3);
         assertThat(registrosPersistidos.toString())
                 .doesNotContain(PROMPT_SIGILOSO)
+                .doesNotContain(PROMPT_ERRO_SIGILOSO)
                 .doesNotContain(RESPOSTA_SIGILOSA);
         assertThat(output.getAll())
                 .doesNotContain(PROMPT_SIGILOSO)
+                .doesNotContain(PROMPT_ERRO_SIGILOSO)
                 .doesNotContain(RESPOSTA_SIGILOSA);
+    }
+
+    @Test
+    void mantemCustoAusenteQuandoOProvedorNaoInforma() {
+        novoServico().gerar(
+                new ContextoUsoIa(TENANT, USUARIO, null),
+                new SolicitacaoIa(null, "SEM-CUSTO", 100)
+        );
+
+        assertThat(registroPorStatus("CONCLUIDA").get("cost_usd")).isNull();
+    }
+
+    @Test
+    void descartaIdentificadoresExternosQueNaoSaoMetadadosSeguros() {
+        var metadado = new MetadadoUsoIa(
+                UUID.randomUUID(),
+                AGORA,
+                TENANT,
+                USUARIO,
+                "openai",
+                "gpt-4o-mini",
+                null,
+                null,
+                null,
+                BigDecimal.ZERO,
+                Status.ERRO,
+                "LIMITE",
+                "mensagem externa possivelmente sensível",
+                null,
+                "identificador externo possivelmente sensível"
+        );
+
+        assertThat(metadado.codigoErro()).isNull();
+        assertThat(metadado.requisicaoExternaId()).isNull();
     }
 
     @Test
@@ -150,7 +202,7 @@ class MetadadoUsoIaPersistenceTests {
         );
     }
 
-    private java.util.Map<String, Object> registroPorStatus(String status) {
+    private Map<String, Object> registroPorStatus(String status) {
         return jdbcTemplate.queryForMap(
                 "SELECT * FROM ai_gateway_usage_metadata WHERE status = ?",
                 status
@@ -166,7 +218,7 @@ class MetadadoUsoIaPersistenceTests {
 
         @Override
         public RespostaIa gerar(SolicitacaoIa solicitacao) {
-            if ("ERRO-CONTROLADO".equals(solicitacao.entrada())) {
+            if (PROMPT_ERRO_SIGILOSO.equals(solicitacao.entrada())) {
                 throw new FalhaProvedorIaException(
                         FalhaProvedorIaException.Tipo.LIMITE,
                         true,
@@ -183,6 +235,7 @@ class MetadadoUsoIaPersistenceTests {
                     RESPOSTA_SIGILOSA,
                     MotivoTermino.NAO_APLICAVEL,
                     new UsoTokens(12, 8, 20),
+                    "SEM-CUSTO".equals(solicitacao.entrada()) ? null : new BigDecimal("0.00042000"),
                     Duration.ofMillis(42)
             );
         }

@@ -29,7 +29,7 @@ Entrada (`SolicitacaoIa`):
 
 Saída (`RespostaIa`):
 
-| Campo | Tipo/unidade | Origem na Responses API |
+| Campo | Tipo/unidade | Origem/regra |
 | --- | --- | --- |
 | `provedor` | texto | Valor interno `openai`. |
 | `requisicaoId` | texto | `id`. |
@@ -40,6 +40,7 @@ Saída (`RespostaIa`):
 | `usoTokens.entrada` | tokens | `usage.input_tokens`. |
 | `usoTokens.saida` | tokens | `usage.output_tokens`. |
 | `usoTokens.total` | tokens | `usage.total_tokens`. |
+| `custoUsd` | USD | Opcional; somente uma fonte explícita pode informá-lo. |
 | `latencia` | duração | Tempo medido pelo adapter. |
 
 `usoTokens` é obrigatório em respostas concluídas e opcional em recusas ou respostas
@@ -64,14 +65,15 @@ permitido contém somente:
 | `provider`, `model` | Provedor e modelo efetivamente selecionados. |
 | `input_tokens`, `output_tokens` | Contadores opcionais retornados pelo provedor. |
 | `cost_usd` | Custo opcional; permanece `NULL` enquanto não houver valor calculado por fonte explícita. |
-| `latency_ms` | Latência disponível para respostas recebidas. |
+| `latency_ms` | Latência retornada pelo adapter ou medida localmente nas falhas. |
 | `status` | `CONCLUIDA`, `RECUSADA`, `INCOMPLETA`, `BLOQUEADA` ou `ERRO`. |
 | `error_type`, `error_code` | Classificação técnica segura, sem mensagem externa. |
 | `risk_category` | `BAIXO`, `MEDIO`, `ALTO` ou `CRITICO`, quando aplicável. |
 | `external_request_id` | Identificador técnico opcional para rastreamento. |
 
-Não existem campos de prompt, resposta ou corpo HTTP. O custo não é inferido a partir de
-uma tabela desatualizada nem preenchido com zero: quando indisponível, permanece ausente.
+Não existem campos de prompt, resposta ou corpo HTTP. Códigos e identificadores externos
+fora do formato técnico permitido são descartados. O custo não é inferido a partir de uma
+tabela desatualizada nem preenchido com zero: quando indisponível, permanece ausente.
 Chamadas concluídas e falhas normalizadas são registradas automaticamente pelo caso de
 uso. `RegistrarBloqueioIaUseCase` registra a decisão de risco por uma operação que sequer
 recebe o conteúdo bloqueado.
