@@ -1,5 +1,6 @@
 package espm.qsoftaigovernance.gatewayia.domain;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 
 /** Saída normalizada do gateway, sem expor objetos específicos do provedor. */
@@ -11,6 +12,7 @@ public record RespostaIa(
         String texto,
         MotivoTermino motivoTermino,
         UsoTokens usoTokens,
+        BigDecimal custoUsd,
         Duration latencia
 ) {
 
@@ -34,6 +36,13 @@ public record RespostaIa(
         }
         if (latencia == null || latencia.isNegative()) {
             throw new IllegalArgumentException("A latência não pode ser nula ou negativa");
+        }
+        if (custoUsd != null) {
+            var custoNormalizado = custoUsd.stripTrailingZeros();
+            var digitosInteiros = custoNormalizado.precision() - custoNormalizado.scale();
+            if (custoUsd.signum() < 0 || custoNormalizado.scale() > 8 || digitosInteiros > 11) {
+                throw new IllegalArgumentException("O custo em USD é inválido");
+            }
         }
     }
 

@@ -80,6 +80,7 @@ class OpenAiResponsesAdapterTests {
         assertThat(resposta.usoTokens().entrada()).isEqualTo(11);
         assertThat(resposta.usoTokens().saida()).isEqualTo(4);
         assertThat(resposta.usoTokens().total()).isEqualTo(15);
+        assertThat(resposta.custoUsd()).isNull();
         assertThat(resposta.latencia()).isGreaterThanOrEqualTo(Duration.ZERO);
         assertThat(autorizacaoRecebida).hasValue("Bearer " + CHAVE);
 

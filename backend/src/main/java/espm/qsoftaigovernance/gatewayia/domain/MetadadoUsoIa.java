@@ -42,8 +42,8 @@ public record MetadadoUsoIa(
             throw new IllegalArgumentException("O status do metadado é obrigatório");
         }
         tipoErro = textoOpcional(tipoErro, "tipo de erro", 64);
-        codigoErro = textoOpcional(codigoErro, "código de erro", 100);
-        requisicaoExternaId = textoOpcional(requisicaoExternaId, "identificador externo", 512);
+        codigoErro = identificadorTecnicoOpcional(codigoErro, 100);
+        requisicaoExternaId = identificadorTecnicoOpcional(requisicaoExternaId, 512);
 
         if (status == Status.CONCLUIDA && (tokensEntrada == null || latenciaMs == null)) {
             throw new IllegalArgumentException("Uma chamada concluída deve possuir tokens e latência");
@@ -76,6 +76,16 @@ public record MetadadoUsoIa(
             throw new IllegalArgumentException("O " + nome + " é inválido");
         }
         return normalizado;
+    }
+
+    private static String identificadorTecnicoOpcional(String valor, int maximo) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        var normalizado = valor.strip();
+        return normalizado.length() <= maximo && normalizado.matches("[A-Za-z0-9._:-]+")
+                ? normalizado
+                : null;
     }
 
     private static void validarNaoNegativo(Long valor, String nome) {
