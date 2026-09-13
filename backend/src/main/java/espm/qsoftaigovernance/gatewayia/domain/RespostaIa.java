@@ -25,8 +25,8 @@ public record RespostaIa(
         }
         if (resultado == Resultado.CONCLUIDA) {
             exigirTexto(texto, "O texto da resposta concluída é obrigatório");
-            if (motivoTermino != MotivoTermino.NAO_APLICAVEL || usoTokens == null) {
-                throw new IllegalArgumentException("A resposta concluída deve possuir uso de tokens e nenhum motivo de interrupção");
+            if (motivoTermino != MotivoTermino.NAO_APLICAVEL) {
+                throw new IllegalArgumentException("A resposta concluída não pode possuir motivo de interrupção");
             }
         } else if (resultado == Resultado.RECUSADA
                 && (motivoTermino != MotivoTermino.RECUSA_DO_PROVEDOR || texto != null)) {
@@ -67,13 +67,21 @@ public record RespostaIa(
     }
 
     /** Contadores no contrato interno do gateway. */
-    public record UsoTokens(long entrada, long saida, long total) {
+    public record UsoTokens(Long entrada, Long saida, Long total) {
 
         public UsoTokens {
-            if (entrada < 0 || saida < 0 || total < 0) {
+            if ((entrada != null && entrada < 0)
+                    || (saida != null && saida < 0)
+                    || (total != null && total < 0)) {
                 throw new IllegalArgumentException("Os contadores de tokens não podem ser negativos");
             }
-            if (total < entrada + saida) {
+            if (total != null && entrada != null && total < entrada) {
+                throw new IllegalArgumentException("O total de tokens não pode ser menor que a entrada");
+            }
+            if (total != null && saida != null && total < saida) {
+                throw new IllegalArgumentException("O total de tokens não pode ser menor que a saída");
+            }
+            if (total != null && entrada != null && saida != null && total < entrada + saida) {
                 throw new IllegalArgumentException("O total de tokens não pode ser menor que entrada e saída");
             }
         }

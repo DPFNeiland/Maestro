@@ -33,9 +33,6 @@ public record MetadadoUsoIa(
         modelo = textoObrigatorio(modelo, "modelo", 150);
         validarNaoNegativo(tokensEntrada, "tokens de entrada");
         validarNaoNegativo(tokensSaida, "tokens de saída");
-        if ((tokensEntrada == null) != (tokensSaida == null)) {
-            throw new IllegalArgumentException("Os tokens de entrada e saída devem estar ambos presentes ou ausentes");
-        }
         validarDecimalNaoNegativo(custoUsd, "custo", 8);
         validarDecimalNaoNegativo(latenciaMs, "latência", 3);
         if (status == null) {
@@ -45,8 +42,8 @@ public record MetadadoUsoIa(
         codigoErro = identificadorTecnicoOpcional(codigoErro, 100);
         requisicaoExternaId = identificadorTecnicoOpcional(requisicaoExternaId, 512);
 
-        if (status == Status.CONCLUIDA && (tokensEntrada == null || latenciaMs == null)) {
-            throw new IllegalArgumentException("Uma chamada concluída deve possuir tokens e latência");
+        if (status == Status.CONCLUIDA && latenciaMs == null) {
+            throw new IllegalArgumentException("Uma chamada concluída deve possuir latência");
         }
         if (status == Status.BLOQUEADA && categoriaRisco == null) {
             throw new IllegalArgumentException("Uma chamada bloqueada deve possuir categoria de risco");
