@@ -11,7 +11,9 @@ public record OpenAiProperties(
         URI baseUrl,
         String apiKey,
         String modelo,
-        Duration timeout
+        Duration timeout,
+        int maximoCaracteresEntrada,
+        int maximoTokensSaida
 ) {
 
     public OpenAiProperties {
@@ -23,6 +25,9 @@ public record OpenAiProperties(
         modelo = modelo.strip();
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("O timeout da OpenAI deve ser positivo");
+        }
+        if (maximoCaracteresEntrada <= 0 || maximoTokensSaida <= 0) {
+            throw new IllegalArgumentException("Os limites de entrada e saída da OpenAI devem ser positivos");
         }
     }
 
@@ -39,7 +44,9 @@ public record OpenAiProperties(
     public String toString() {
         return "OpenAiProperties[baseUrl=" + baseUrl
                 + ", apiKey=<redacted>, modelo=" + modelo
-                + ", timeout=" + timeout + "]";
+                + ", timeout=" + timeout
+                + ", maximoCaracteresEntrada=" + maximoCaracteresEntrada
+                + ", maximoTokensSaida=" + maximoTokensSaida + "]";
     }
 
     private static void validarBaseUrl(URI baseUrl) {

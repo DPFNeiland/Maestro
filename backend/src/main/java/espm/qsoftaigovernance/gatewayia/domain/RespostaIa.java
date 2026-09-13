@@ -7,7 +7,9 @@ public record RespostaIa(
         String provedor,
         String requisicaoId,
         String modelo,
+        Resultado resultado,
         String texto,
+        MotivoTermino motivoTermino,
         UsoTokens usoTokens,
         Duration latencia
 ) {
@@ -16,11 +18,19 @@ public record RespostaIa(
         exigirTexto(provedor, "O provedor é obrigatório");
         exigirTexto(requisicaoId, "O identificador da requisição é obrigatório");
         exigirTexto(modelo, "O modelo é obrigatório");
-        if (texto == null) {
-            throw new IllegalArgumentException("O texto da resposta é obrigatório");
+        if (resultado == null || motivoTermino == null) {
+            throw new IllegalArgumentException("O resultado e o motivo de término são obrigatórios");
         }
-        if (usoTokens == null) {
-            throw new IllegalArgumentException("O uso de tokens é obrigatório");
+        if (resultado == Resultado.CONCLUIDA) {
+            exigirTexto(texto, "O texto da resposta concluída é obrigatório");
+            if (motivoTermino != MotivoTermino.NAO_APLICAVEL || usoTokens == null) {
+                throw new IllegalArgumentException("A resposta concluída deve possuir uso de tokens e nenhum motivo de interrupção");
+            }
+        } else if (resultado == Resultado.RECUSADA
+                && (motivoTermino != MotivoTermino.RECUSA_DO_PROVEDOR || texto != null)) {
+            throw new IllegalArgumentException("A resposta recusada deve indicar a recusa sem expor texto externo");
+        } else if (resultado == Resultado.INCOMPLETA && motivoTermino == MotivoTermino.NAO_APLICAVEL) {
+            throw new IllegalArgumentException("A resposta incompleta deve indicar o motivo de término");
         }
         if (latencia == null || latencia.isNegative()) {
             throw new IllegalArgumentException("A latência não pode ser nula ou negativa");
@@ -31,6 +41,20 @@ public record RespostaIa(
         if (valor == null || valor.isBlank()) {
             throw new IllegalArgumentException(mensagem);
         }
+    }
+
+    public enum Resultado {
+        CONCLUIDA,
+        RECUSADA,
+        INCOMPLETA
+    }
+
+    public enum MotivoTermino {
+        NAO_APLICAVEL,
+        RECUSA_DO_PROVEDOR,
+        LIMITE_TOKENS_SAIDA,
+        FILTRO_DE_CONTEUDO,
+        OUTRO
     }
 
     /** Contadores no contrato interno do gateway. */
