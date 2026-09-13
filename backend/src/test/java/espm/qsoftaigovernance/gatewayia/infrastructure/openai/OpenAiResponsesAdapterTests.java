@@ -92,6 +92,48 @@ class OpenAiResponsesAdapterTests {
     }
 
     @Test
+    void deveConcluirQuandoOProvedorNaoInformarUsoDeTokens() {
+        servidor.createContext("/v1/responses", exchange -> responder(exchange, 200, """
+                {
+                  "id": "resp_sem_uso",
+                  "status": "completed",
+                  "model": "gpt-4o-mini-2024-07-18",
+                  "output": [{
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Resposta sem contadores"}]
+                  }]
+                }
+                """));
+
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
+
+        assertThat(resposta.resultado()).isEqualTo(Resultado.CONCLUIDA);
+        assertThat(resposta.usoTokens()).isNull();
+    }
+
+    @Test
+    void devePreservarSomenteOsContadoresInformadosPeloProvedor() {
+        servidor.createContext("/v1/responses", exchange -> responder(exchange, 200, """
+                {
+                  "id": "resp_uso_parcial",
+                  "status": "completed",
+                  "model": "gpt-4o-mini-2024-07-18",
+                  "output": [{
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Resposta com uso parcial"}]
+                  }],
+                  "usage": {"input_tokens": 9}
+                }
+                """));
+
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
+
+        assertThat(resposta.usoTokens().entrada()).isEqualTo(9L);
+        assertThat(resposta.usoTokens().saida()).isNull();
+        assertThat(resposta.usoTokens().total()).isNull();
+    }
+
+    @Test
     void deveConverterRecusaSemExporTextoDoProvedorComoRespostaConcluida() {
         servidor.createContext("/v1/responses", exchange -> responder(exchange, 200, """
                 {

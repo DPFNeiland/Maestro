@@ -43,8 +43,9 @@ Saída (`RespostaIa`):
 | `custoUsd` | USD | Opcional; somente uma fonte explícita pode informá-lo. |
 | `latencia` | duração | Tempo medido pelo adapter. |
 
-`usoTokens` é obrigatório em respostas concluídas e opcional em recusas ou respostas
-incompletas, pois o provedor pode não devolver a seção `usage` nesses resultados. Os
+`usoTokens` é opcional em qualquer resultado, pois o provedor pode não devolver a seção
+`usage`; seus contadores também permanecem individualmente ausentes quando não forem
+informados. Os
 motivos externos `max_output_tokens` e `content_filter` são convertidos respectivamente
 para `LIMITE_TOKENS_SAIDA` e `FILTRO_DE_CONTEUDO`; outros motivos viram `OUTRO`.
 
@@ -63,7 +64,7 @@ permitido contém somente:
 | `usage_metadata_id`, `occurred_at` | Identificação e timestamp do evento. |
 | `company_id`, `user_id` | Tenant e usuário responsáveis pela chamada. |
 | `provider`, `model` | Provedor e modelo efetivamente selecionados. |
-| `input_tokens`, `output_tokens` | Contadores opcionais retornados pelo provedor. |
+| `input_tokens`, `output_tokens` | Contadores independentes e opcionais retornados pelo provedor. |
 | `cost_usd` | Custo opcional; permanece `NULL` enquanto não houver valor calculado por fonte explícita. |
 | `latency_ms` | Latência retornada pelo adapter ou medida localmente nas falhas. |
 | `status` | `CONCLUIDA`, `RECUSADA`, `INCOMPLETA`, `BLOQUEADA` ou `ERRO`. |
