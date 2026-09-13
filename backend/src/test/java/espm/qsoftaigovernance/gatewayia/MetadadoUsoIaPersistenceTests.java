@@ -158,6 +158,31 @@ class MetadadoUsoIaPersistenceTests {
     }
 
     @Test
+    void persisteChamadaConcluidaComTokensIndisponiveis() {
+        novoServico().gerar(
+                new ContextoUsoIa(TENANT, USUARIO, null),
+                new SolicitacaoIa(null, "SEM-TOKENS", 100)
+        );
+
+        var registro = registroPorStatus("CONCLUIDA");
+        assertThat(registro.get("input_tokens")).isNull();
+        assertThat(registro.get("output_tokens")).isNull();
+        assertThat(registro.get("latency_ms")).isNotNull();
+    }
+
+    @Test
+    void persisteSomenteOContadorDeTokensDisponivel() {
+        novoServico().gerar(
+                new ContextoUsoIa(TENANT, USUARIO, null),
+                new SolicitacaoIa(null, "SOMENTE-TOKENS-ENTRADA", 100)
+        );
+
+        var registro = registroPorStatus("CONCLUIDA");
+        assertThat(registro).containsEntry("input_tokens", 12L);
+        assertThat(registro.get("output_tokens")).isNull();
+    }
+
+    @Test
     void descartaIdentificadoresExternosQueNaoSaoMetadadosSeguros() {
         var metadado = new MetadadoUsoIa(
                 UUID.randomUUID(),
@@ -227,6 +252,14 @@ class MetadadoUsoIaPersistenceTests {
                         null
                 );
             }
+            UsoTokens usoTokens;
+            if ("SEM-TOKENS".equals(solicitacao.entrada())) {
+                usoTokens = null;
+            } else if ("SOMENTE-TOKENS-ENTRADA".equals(solicitacao.entrada())) {
+                usoTokens = new UsoTokens(12L, null, null);
+            } else {
+                usoTokens = new UsoTokens(12L, 8L, 20L);
+            }
             return new RespostaIa(
                     "openai",
                     "resp_controlada",
@@ -234,7 +267,7 @@ class MetadadoUsoIaPersistenceTests {
                     Resultado.CONCLUIDA,
                     RESPOSTA_SIGILOSA,
                     MotivoTermino.NAO_APLICAVEL,
-                    new UsoTokens(12, 8, 20),
+                    usoTokens,
                     "SEM-CUSTO".equals(solicitacao.entrada()) ? null : new BigDecimal("0.00042000"),
                     Duration.ofMillis(42)
             );
