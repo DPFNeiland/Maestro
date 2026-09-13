@@ -26,6 +26,7 @@ $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 $step = 'configuration'
 $manifest = $null
 $resolvedBackupFile = $null
+$databaseCreated = $false
 
 try {
     $resolvedBackupFile = (Resolve-Path -LiteralPath $BackupFile).Path
@@ -39,7 +40,7 @@ try {
     }
 
     if (-not $RestoreDatabaseName) {
-        $suffix = ($manifest.backupId -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+        $suffix = ($restoreId -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
         $RestoreDatabaseName = ('qsoft_restore_' + $suffix)
         if ($RestoreDatabaseName.Length -gt 63) {
             $RestoreDatabaseName = $RestoreDatabaseName.Substring(0, 63)
@@ -69,6 +70,7 @@ try {
     Invoke-MvpPostgresTool -Tool $createdb -Password $settings.Password -Arguments @(
         $connectionArguments + @('--encoding=UTF8', '--template=template0', $RestoreDatabaseName)
     )
+    $databaseCreated = $true
 
     $step = 'restore'
     Invoke-MvpPostgresTool -Tool $pgRestore -Password $settings.Password -Arguments @(
@@ -108,7 +110,7 @@ try {
         durationMs = Get-MvpDurationMilliseconds -Stopwatch $stopwatch
         sourceDatabase = $manifest.sourceDatabase
         restoredDatabase = $RestoreDatabaseName
-        isolatedRestore = $true
+        isolatedRestore = $databaseCreated -and $RestoreDatabaseName -ne $manifest.sourceDatabase
         validation = $actualObject
     }
     Write-MvpJsonEvidence -Value $evidence -Path $evidencePath
@@ -127,7 +129,8 @@ try {
         durationMs = Get-MvpDurationMilliseconds -Stopwatch $stopwatch
         sourceDatabase = $sourceDatabase
         restoredDatabase = $RestoreDatabaseName
-        isolatedRestore = $true
+        isolatedRestore = $databaseCreated -and $sourceDatabase -and $RestoreDatabaseName -ne $sourceDatabase
+        databaseCreated = $databaseCreated
         failedStep = $step
         errorCode = 'RESTORE_FAILED'
     }

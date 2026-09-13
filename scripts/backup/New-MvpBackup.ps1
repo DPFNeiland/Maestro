@@ -25,6 +25,8 @@ $resolvedOutputDirectory = if ([IO.Path]::IsPathRooted($OutputDirectory)) {
 New-Item -ItemType Directory -Force -Path $resolvedOutputDirectory | Out-Null
 $failureEvidencePath = Join-Path $resolvedOutputDirectory "$backupId.backup-failed.json"
 $partialDumpPath = $null
+$dumpPath = $null
+$manifestWritten = $false
 
 try {
     $settings = Get-MvpDatabaseSettings -RepositoryRoot $repositoryRoot -EnvironmentFile $EnvironmentFile `
@@ -38,12 +40,12 @@ try {
     $manifestPath = "$dumpPath.manifest.json"
     $connectionArguments = @('-h', $settings.Host, '-p', [string]$settings.Port, '-U', $settings.User)
 
-    $step = 'validation-snapshot'
-    $snapshot = Invoke-MvpPostgresTool -Tool $psql -Password $settings.Password -CaptureOutput -Arguments @(
+    $step = 'validation-snapshot-before'
+    $snapshotBefore = Invoke-MvpPostgresTool -Tool $psql -Password $settings.Password -CaptureOutput -Arguments @(
         $connectionArguments + @('-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-d', $settings.Name,
             '-f', (Join-Path $PSScriptRoot 'validation-snapshot.sql'))
     )
-    $snapshotObject = $snapshot | ConvertFrom-Json
+    $snapshotObject = $snapshotBefore | ConvertFrom-Json
     if ([long]$snapshotObject.relationships.totalViolations -ne 0) {
         throw 'A origem possui violações de relacionamento na amostra definida.'
     }
@@ -61,6 +63,15 @@ try {
     )
     Move-Item -LiteralPath $partialDumpPath -Destination $dumpPath
     $partialDumpPath = $null
+
+    $step = 'validation-snapshot-after'
+    $snapshotAfter = Invoke-MvpPostgresTool -Tool $psql -Password $settings.Password -CaptureOutput -Arguments @(
+        $connectionArguments + @('-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-d', $settings.Name,
+            '-f', (Join-Path $PSScriptRoot 'validation-snapshot.sql'))
+    )
+    if ($snapshotBefore -ne $snapshotAfter) {
+        throw 'A origem mudou durante a captura. Execute o backup novamente em uma janela estável.'
+    }
 
     $step = 'manifest'
     $checksum = (Get-FileHash -LiteralPath $dumpPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -83,15 +94,20 @@ try {
             sizeBytes = (Get-Item -LiteralPath $dumpPath).Length
             sha256 = $checksum
         }
-        validationSnapshotCanonical = $snapshot
+        sourceStableDuringCapture = $true
+        validationSnapshotCanonical = $snapshotAfter
         validation = $snapshotObject
     }
     Write-MvpJsonEvidence -Value $manifest -Path $manifestPath
+    $manifestWritten = $true
     Write-Output $dumpPath
 } catch {
     $stopwatch.Stop()
     if ($partialDumpPath -and (Test-Path -LiteralPath $partialDumpPath)) {
         Remove-Item -LiteralPath $partialDumpPath -Force
+    }
+    if (-not $manifestWritten -and $dumpPath -and (Test-Path -LiteralPath $dumpPath)) {
+        Remove-Item -LiteralPath $dumpPath -Force
     }
     $failure = [ordered]@{
         kind = 'mvp-postgresql-backup'
