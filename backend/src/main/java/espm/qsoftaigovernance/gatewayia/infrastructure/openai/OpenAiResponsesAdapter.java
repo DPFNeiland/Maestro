@@ -188,6 +188,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
                 texto,
                 motivo,
                 usoTokens,
+                null,
                 latencia
         );
     }

@@ -9,11 +9,14 @@ import espm.qsoftaigovernance.gatewayia.application.spi.ProvedorIa;
 import espm.qsoftaigovernance.gatewayia.domain.MetadadoUsoIa;
 import espm.qsoftaigovernance.gatewayia.domain.MetadadoUsoIa.Status;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa;
+import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.Resultado;
 import espm.qsoftaigovernance.gatewayia.domain.SolicitacaoIa;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -36,6 +39,7 @@ public class GerarRespostaIaService implements GerarRespostaIaUseCase, Registrar
         Objects.requireNonNull(contexto, "O contexto de uso é obrigatório");
         Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
         var identificacao = provedor.identificar(solicitacao);
+        var inicioNanos = System.nanoTime();
 
         try {
             var resposta = provedor.gerar(solicitacao);
@@ -48,9 +52,9 @@ public class GerarRespostaIaService implements GerarRespostaIaUseCase, Registrar
                     resposta.modelo(),
                     resposta.usoTokens() == null ? null : resposta.usoTokens().entrada(),
                     resposta.usoTokens() == null ? null : resposta.usoTokens().saida(),
-                    null,
-                    BigDecimal.valueOf(resposta.latencia().toMillis()),
-                    Status.valueOf(resposta.resultado().name()),
+                    resposta.custoUsd(),
+                    milissegundos(resposta.latencia()),
+                    mapearStatus(resposta.resultado()),
                     null,
                     null,
                     contexto.categoriaRisco(),
@@ -68,7 +72,7 @@ public class GerarRespostaIaService implements GerarRespostaIaUseCase, Registrar
                     null,
                     null,
                     null,
-                    null,
+                    milissegundosDesde(inicioNanos),
                     Status.ERRO,
                     exception.tipo().name(),
                     exception.codigoExterno(),
@@ -77,6 +81,24 @@ public class GerarRespostaIaService implements GerarRespostaIaUseCase, Registrar
             ));
             throw exception;
         }
+    }
+
+    private static Status mapearStatus(Resultado resultado) {
+        return switch (resultado) {
+            case CONCLUIDA -> Status.CONCLUIDA;
+            case RECUSADA -> Status.RECUSADA;
+            case INCOMPLETA -> Status.INCOMPLETA;
+        };
+    }
+
+    private static BigDecimal milissegundosDesde(long inicioNanos) {
+        return milissegundos(Duration.ofNanos(System.nanoTime() - inicioNanos));
+    }
+
+    private static BigDecimal milissegundos(Duration duracao) {
+        return BigDecimal.valueOf(duracao.toNanos())
+                .movePointLeft(6)
+                .setScale(3, RoundingMode.HALF_UP);
     }
 
     @Override
