@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.identidade.application.spi;
 
 import espm.qsoftaigovernance.identidade.application.PapelAcesso;
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -26,17 +27,25 @@ public interface AutenticacaoRepository {
 
     void limparProtecaoLogin(String usuarioId);
 
-    void registrarEventoLogin(
+    void registrarEventoAutenticacao(
             UUID id,
             String usuarioId,
+            String tenantId,
             String emailNormalizado,
-            ResultadoLogin resultado,
+            ConsultarAuditoriaAutenticacaoUseCase.TipoEvento tipo,
+            ConsultarAuditoriaAutenticacaoUseCase.ResultadoEvento resultado,
+            String origem,
             Instant ocorridoEm
+    );
+
+    ConsultarAuditoriaAutenticacaoUseCase.Pagina consultarEventos(
+            ConsultarAuditoriaAutenticacaoUseCase.Filtro filtro
     );
 
     record Usuario(
             String id,
             String empresaId,
+            String emailNormalizado,
             String senhaHash,
             boolean ativo,
             PapelAcesso papel,
@@ -57,9 +66,4 @@ public interface AutenticacaoRepository {
         }
     }
 
-    enum ResultadoLogin {
-        SUCCESS,
-        FAILURE,
-        BLOCKED
-    }
 }
