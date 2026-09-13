@@ -37,7 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.url=jdbc:h2:mem:qsoft_auth_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "server.address=127.0.0.1",
         "auth.bootstrap-admin.email=admin.plataforma@example.com",
-        "auth.bootstrap-admin.password=senha-global-segura"
+        "auth.bootstrap-admin.password=senha-global-segura",
+        "auth.login-protection.max-failed-attempts=5",
+        "auth.login-protection.failure-window=PT15M",
+        "auth.login-protection.lock-duration=PT15M"
 })
 @ActiveProfiles("test")
 class AutenticacaoEndpointTests {
@@ -92,8 +95,8 @@ class AutenticacaoEndpointTests {
 
     @AfterEach
     void removerUsuario() {
-        jdbcTemplate.update("DELETE FROM authentication_login_events WHERE email_normalized IN (?, ?)",
-                email(), "inexistente@example.com");
+        jdbcTemplate.update("DELETE FROM authentication_login_events WHERE email_normalized IN (?, ?, ?)",
+                email(), "inexistente@example.com", EMAIL_ADMIN_GLOBAL);
         jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", usuarioId());
         jdbcTemplate.update("DELETE FROM auth_users WHERE user_id = ?", usuarioId());
         jdbcTemplate.update("DELETE FROM employees WHERE employee_id = ?", usuarioId());
@@ -149,12 +152,28 @@ class AutenticacaoEndpointTests {
     }
 
     @Test
+    void loginValidoAntesDoLimiarLimpaFalhasSemBloqueioIndevido() throws Exception {
+        for (var tentativa = 0; tentativa < 4; tentativa++) {
+            assertThat(login(email(), "senha-incorreta").statusCode()).isEqualTo(401);
+        }
+
+        assertThat(login(email(), SENHA).statusCode()).isEqualTo(200);
+        var protecao = jdbcTemplate.queryForMap("""
+                SELECT failed_login_attempts, failure_window_started_at, locked_until
+                FROM auth_users
+                WHERE user_id = ?
+                """, usuarioId());
+        assertThat(protecao.get("failed_login_attempts")).isEqualTo(0);
+        assertThat(protecao.get("failure_window_started_at")).isNull();
+        assertThat(protecao.get("locked_until")).isNull();
+    }
+
+    @Test
     void cincoFalhasBloqueiamContaPorQuinzeMinutosEAuditamTentativas() throws Exception {
         for (var tentativa = 0; tentativa < 5; tentativa++) {
             assertThat(login(email(), "senha-incorreta").statusCode()).isEqualTo(401);
         }
 
-        assertThat(login(email(), SENHA).statusCode()).isEqualTo(401);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT failed_login_attempts FROM auth_users WHERE user_id = ?",
                 Integer.class, usuarioId()
@@ -168,8 +187,23 @@ class AutenticacaoEndpointTests {
                 Integer.class, usuarioId()
         )).isOne();
 
+        assertThat(login(email(), SENHA).statusCode()).isEqualTo(401);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM authentication_login_events WHERE user_id = ? AND result = 'BLOCKED'",
+                Integer.class, usuarioId()
+        )).isEqualTo(2);
+
         jdbcTemplate.update("UPDATE auth_users SET locked_until = ? WHERE user_id = ?",
                 OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1), usuarioId());
+        assertThat(login(email(), "senha-incorreta").statusCode()).isEqualTo(401);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT failed_login_attempts FROM auth_users WHERE user_id = ?",
+                Integer.class, usuarioId()
+        )).isOne();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT locked_until FROM auth_users WHERE user_id = ?",
+                OffsetDateTime.class, usuarioId()
+        )).isNull();
         assertThat(login(email(), SENHA).statusCode()).isEqualTo(200);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT failed_login_attempts FROM auth_users WHERE user_id = ?",
@@ -216,6 +250,9 @@ class AutenticacaoEndpointTests {
                 Integer.class,
                 usuarioId()
         )).isOne();
+        assertThat(quantidadeEventos("REVOCATION", "REVOKED")).isOne();
+        assertThat(quantidadeEventos("REFRESH", "SUCCESS")).isOne();
+        assertThat(quantidadeEventos("REFRESH", "FAILURE")).isOne();
     }
 
     @Test
@@ -245,6 +282,39 @@ class AutenticacaoEndpointTests {
                 OffsetDateTime.class,
                 usuarioId()
         )).isNotNull();
+        assertThat(quantidadeEventos("REVOCATION", "REVOKED")).isOne();
+        assertThat(quantidadeEventos("LOGOUT", "SUCCESS")).isOne();
+    }
+
+    @Test
+    void eventosContemCamposDeAuditoriaSemCredenciaisOuTokens() throws Exception {
+        var respostaLogin = login(email(), SENHA);
+        var accessTokenUsuario = corpo(respostaLogin).get("accessToken").asString();
+        var accessTokenAdmin = corpo(login(EMAIL_ADMIN_GLOBAL, SENHA_ADMIN_GLOBAL))
+                .get("accessToken").asString();
+
+        assertThat(consultarAuditoria(accessTokenUsuario, "?tenantId=" + empresaId()).statusCode())
+                .isEqualTo(403);
+        var respostaAuditoria = consultarAuditoria(
+                accessTokenAdmin,
+                "?tenantId=" + empresaId() + "&tipo=LOGIN&resultado=SUCCESS"
+        );
+
+        assertThat(respostaAuditoria.statusCode()).isEqualTo(200);
+        assertThat(respostaAuditoria.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        var corpo = json.readTree(respostaAuditoria.body());
+        assertThat(corpo.get("totalElementos").asLong()).isEqualTo(1);
+        var evento = corpo.get("itens").get(0);
+        assertThat(evento.get("tenantId").asString()).isEqualTo(empresaId());
+        assertThat(evento.get("usuarioId").asString()).isEqualTo(usuarioId());
+        assertThat(evento.get("email").asString()).isEqualTo(email());
+        assertThat(evento.get("tipo").asString()).isEqualTo("LOGIN");
+        assertThat(evento.get("resultado").asString()).isEqualTo("SUCCESS");
+        assertThat(evento.get("origem").asString()).isNotBlank();
+        assertThat(Instant.parse(evento.get("ocorridoEm").asString())).isBeforeOrEqualTo(Instant.now());
+        assertThat(respostaAuditoria.body())
+                .doesNotContain(SENHA, SENHA_ADMIN_GLOBAL, accessTokenUsuario, accessTokenAdmin,
+                        "password", "refreshToken", "accessToken", "secret");
     }
 
     @Test
@@ -331,6 +401,18 @@ class AutenticacaoEndpointTests {
         return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    private HttpResponse<String> consultarAuditoria(String accessToken, String query) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + porta + "/api/admin/authentication-events" + query
+                ))
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer " + accessToken)
+                .GET()
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private JsonNode corpo(HttpResponse<String> resposta) {
         assertThat(resposta.statusCode()).withFailMessage("Resposta inesperada: %s", resposta.body()).isEqualTo(200);
         return json.readTree(resposta.body());
@@ -339,6 +421,14 @@ class AutenticacaoEndpointTests {
     private int quantidadeRefreshTokens() {
         return jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, usuarioId());
+    }
+
+    private int quantidadeEventos(String tipo, String resultado) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM authentication_login_events
+                WHERE user_id = ? AND event_type = ? AND result = ?
+                """, Integer.class, usuarioId(), tipo, resultado);
     }
 
     private String empresaId() {
