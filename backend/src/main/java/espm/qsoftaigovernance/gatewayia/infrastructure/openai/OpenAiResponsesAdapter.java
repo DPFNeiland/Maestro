@@ -55,6 +55,15 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
     }
 
     @Override
+    public Identificacao identificar(SolicitacaoIa solicitacao) {
+        Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
+        return new Identificacao(
+                PROVEDOR,
+                solicitacao.modelo() == null ? properties.modelo() : solicitacao.modelo()
+        );
+    }
+
+    @Override
     public RespostaIa gerar(SolicitacaoIa solicitacao) {
         Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
         validarLimites(solicitacao);
