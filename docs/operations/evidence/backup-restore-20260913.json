@@ -1,24 +1,42 @@
 {
   "kind": "mvp-backup-restore-validation",
-  "executedAtUtc": "2026-09-13T23:11:17.5479941Z",
+  "executedAtUtc": "2026-09-13T23:26:19.4556539Z",
   "postgresVersion": "17.10",
   "backup": {
     "status": "SUCCESS",
-    "backupId": "20260913T231117Z-9ce85a5d",
-    "durationMs": 660.042,
+    "backupId": "20260913T232619Z-ed9b7aff",
+    "durationMs": 1253.786,
     "format": "PostgreSQL custom",
     "sizeBytes": 63107,
-    "sha256": "17c329760cf1229ab698829c965752b351d0c46ddd487263fe177c747e72649d"
+    "sha256": "94d78cafdb69b7d025d49d77d4395c39f8a07c5cfacc0e67f201b26d1e42a48f",
+    "sourceStableDuringCapture": true
   },
-  "restore": {
-    "status": "SUCCESS",
-    "restoreId": "20260913T231134Z-3a46edbc",
-    "startedAtUtc": "2026-09-13T23:11:34.5616504Z",
-    "completedAtUtc": "2026-09-13T23:11:36.1518465Z",
-    "durationMs": 1586.183,
-    "sourceDatabase": "qsoft_backup_fixture_20260913231100",
-    "restoredDatabase": "qsoft_restore_20260913t231117z9ce85a5d",
-    "isolatedRestore": true
+  "restores": [
+    {
+      "status": "SUCCESS",
+      "restoreId": "20260913T232700Z-f9927a1c",
+      "startedAtUtc": "2026-09-13T23:27:00.1345127Z",
+      "completedAtUtc": "2026-09-13T23:27:01.7165109Z",
+      "durationMs": 1578.946,
+      "sourceDatabase": "qsoft_backup_fixture_20260913231100",
+      "restoredDatabase": "qsoft_restore_20260913t232700zf9927a1c",
+      "isolatedRestore": true
+    },
+    {
+      "status": "SUCCESS",
+      "restoreId": "20260913T232710Z-f2ea275d",
+      "startedAtUtc": "2026-09-13T23:27:10.2739874Z",
+      "completedAtUtc": "2026-09-13T23:27:11.4621812Z",
+      "durationMs": 1184.814,
+      "sourceDatabase": "qsoft_backup_fixture_20260913231100",
+      "restoredDatabase": "qsoft_restore_20260913t232710zf2ea275d",
+      "isolatedRestore": true
+    }
+  ],
+  "repeatability": {
+    "sameBackupRestoredTwice": true,
+    "distinctTargetDatabases": true,
+    "equivalentValidationSnapshots": true
   },
   "validation": {
     "companies": 2,
@@ -41,14 +59,18 @@
   "negativeScenarios": {
     "backup": {
       "status": "FAILED",
-      "failedStep": "validation-snapshot",
+      "backupId": "20260913T232800Z-43a7b66a",
+      "failedStep": "validation-snapshot-before",
       "errorCode": "BACKUP_FAILED",
       "partialArtifactCreated": false
     },
     "restore": {
       "status": "FAILED",
+      "restoreId": "20260913T232725Z-31a235c2",
       "failedStep": "configuration",
-      "errorCode": "RESTORE_FAILED"
+      "errorCode": "RESTORE_FAILED",
+      "databaseCreated": false,
+      "isolatedRestore": false
     }
   },
   "containsApplicationData": false,
