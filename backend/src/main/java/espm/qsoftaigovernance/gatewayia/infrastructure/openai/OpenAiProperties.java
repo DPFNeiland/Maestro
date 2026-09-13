@@ -13,7 +13,11 @@ public record OpenAiProperties(
         String modelo,
         Duration timeout,
         int maximoCaracteresEntrada,
-        int maximoTokensSaida
+        int maximoTokensSaida,
+        int maximoTentativas,
+        Duration backoffInicial,
+        int limiarFalhasCircuito,
+        Duration duracaoCircuitoAberto
 ) {
 
     public OpenAiProperties {
@@ -28,6 +32,18 @@ public record OpenAiProperties(
         }
         if (maximoCaracteresEntrada <= 0 || maximoTokensSaida <= 0) {
             throw new IllegalArgumentException("Os limites de entrada e saída da OpenAI devem ser positivos");
+        }
+        if (maximoTentativas < 1 || maximoTentativas > 10) {
+            throw new IllegalArgumentException("O máximo de tentativas da OpenAI deve estar entre 1 e 10");
+        }
+        if (backoffInicial == null || backoffInicial.isZero() || backoffInicial.isNegative()) {
+            throw new IllegalArgumentException("O backoff inicial da OpenAI deve ser positivo");
+        }
+        if (limiarFalhasCircuito < 1) {
+            throw new IllegalArgumentException("O limiar de falhas do circuito da OpenAI deve ser positivo");
+        }
+        if (duracaoCircuitoAberto == null || duracaoCircuitoAberto.isZero() || duracaoCircuitoAberto.isNegative()) {
+            throw new IllegalArgumentException("A duração do circuito aberto da OpenAI deve ser positiva");
         }
     }
 
@@ -46,7 +62,11 @@ public record OpenAiProperties(
                 + ", apiKey=<redacted>, modelo=" + modelo
                 + ", timeout=" + timeout
                 + ", maximoCaracteresEntrada=" + maximoCaracteresEntrada
-                + ", maximoTokensSaida=" + maximoTokensSaida + "]";
+                + ", maximoTokensSaida=" + maximoTokensSaida
+                + ", maximoTentativas=" + maximoTentativas
+                + ", backoffInicial=" + backoffInicial
+                + ", limiarFalhasCircuito=" + limiarFalhasCircuito
+                + ", duracaoCircuitoAberto=" + duracaoCircuitoAberto + "]";
     }
 
     private static void validarBaseUrl(URI baseUrl) {

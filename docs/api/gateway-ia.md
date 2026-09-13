@@ -50,8 +50,8 @@ motivos externos `max_output_tokens` e `content_filter` são convertidos respect
 para `LIMITE_TOKENS_SAIDA` e `FILTRO_DE_CONTEUDO`; outros motivos viram `OUTRO`.
 
 O adapter envia `store=false`. O código não registra prompt, resposta, token completo ou
-credencial. Não há repetição automática nesta primeira versão, evitando duplicar consumo
-ou cobrança em chamadas cujo resultado seja incerto.
+credencial. As tentativas de uma mesma chamada reutilizam uma chave de idempotência,
+reduzindo o risco de processamento e cobrança duplicados pelo provedor.
 
 ## Metadados persistidos
 
@@ -89,6 +89,10 @@ recebe o conteúdo bloqueado.
 | `OPENAI_TIMEOUT` | Não | `PT30S` |
 | `OPENAI_MAX_INPUT_CHARACTERS` | Não | `50000` |
 | `OPENAI_MAX_OUTPUT_TOKENS` | Não | `4096` |
+| `OPENAI_MAX_ATTEMPTS` | Não | `3` |
+| `OPENAI_INITIAL_BACKOFF` | Não | `PT0.2S` |
+| `OPENAI_CIRCUIT_FAILURE_THRESHOLD` | Não | `5` |
+| `OPENAI_CIRCUIT_OPEN_DURATION` | Não | `PT30S` |
 
 A chave deve ser fornecida pelo ambiente ou por um gerenciador de segredos e nunca
 versionada. Conforme a [documentação de autenticação da OpenAI](https://platform.openai.com/docs/api-reference/authentication),
@@ -97,6 +101,25 @@ ela é enviada como Bearer token. HTTP sem TLS é aceito somente para `localhost
 
 Se a chave estiver ausente, a aplicação inicia normalmente, mas uma chamada ao adapter
 retorna `CONFIGURACAO`. Isso mantém módulos que ainda não usam o gateway executáveis.
+
+## Política de resiliência
+
+Cada tentativa HTTP possui o timeout configurado em `OPENAI_TIMEOUT`. Uma chamada
+ultrapassando esse tempo é interrompida pelo cliente HTTP e convertida em
+`TEMPO_ESGOTADO`, sem propagar corpo, credencial ou mensagem externa.
+
+O retry é limitado por `OPENAI_MAX_ATTEMPTS`, incluindo a primeira tentativa. Somente
+falhas temporárias classificadas como `LIMITE`, `INDISPONIVEL` ou `TEMPO_ESGOTADO` são
+elegíveis. Autenticação, autorização, saldo/cota financeira, requisição inválida,
+cancelamento e resposta inválida não são repetidos. Entre as tentativas é aplicado
+backoff exponencial com fator 2, iniciado pelo valor de `OPENAI_INITIAL_BACKOFF` — nos
+padrões do MVP, as esperas são de 200 ms e 400 ms.
+
+Cada falha elegível de uma tentativa incrementa o circuit breaker. Ao atingir
+`OPENAI_CIRCUIT_FAILURE_THRESHOLD` falhas consecutivas, o circuito abre e novas chamadas
+são rejeitadas localmente como `CIRCUITO_ABERTO`. Depois de
+`OPENAI_CIRCUIT_OPEN_DURATION`, uma única chamada de recuperação é permitida. O sucesso
+fecha o circuito; uma nova falha reabre a proteção pelo mesmo período.
 
 ## Erros normalizados
 
@@ -109,6 +132,7 @@ retorna `CONFIGURACAO`. Isso mantém módulos que ainda não usam o gateway exec
 | `LIMITE` | HTTP 429 de taxa/velocidade | Sim |
 | `LIMITE` | HTTP 429 de crédito, orçamento ou cota mensal | Não |
 | `TEMPO_ESGOTADO` | Timeout/HTTP 408 | Sim |
+| `CIRCUITO_ABERTO` | Proteção local após falhas consecutivas | Sim |
 | `INDISPONIVEL` | Falha de rede ou serviço | Conforme a causa |
 | `PROCESSAMENTO_FALHOU` | Resposta com status `failed` | Conforme o código |
 | `PROCESSAMENTO_CANCELADO` | Resposta com status `cancelled` | Não |
@@ -122,7 +146,8 @@ preservado como `requisicaoExternaId`, sem armazenar prompt, resposta ou credenc
 
 `OpenAiResponsesAdapterTests` inicia um servidor HTTP local efêmero e exercita o fluxo
 caso de uso → porta → adapter. A suíte valida sucesso textual, recusa, resposta incompleta,
-falha de processamento, limites locais e HTTP 429 temporário e financeiro.
+falha de processamento, limites locais, timeout, retry elegível, ausência de retry em
+falha definitiva e abertura/recuperação do circuito com um provedor local instável.
 `MetadadoUsoIaPersistenceTests` inspeciona a tabela após chamada concluída, bloqueada e
 com erro, além de verificar que conteúdo integral não aparece nos registros nem nos logs
 capturados. Os testes não consomem créditos nem dependem da disponibilidade do provedor.
