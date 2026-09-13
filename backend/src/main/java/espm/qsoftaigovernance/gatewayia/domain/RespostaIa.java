@@ -1,0 +1,72 @@
+package espm.qsoftaigovernance.gatewayia.domain;
+
+import java.time.Duration;
+
+/** Saída normalizada do gateway, sem expor objetos específicos do provedor. */
+public record RespostaIa(
+        String provedor,
+        String requisicaoId,
+        String modelo,
+        Resultado resultado,
+        String texto,
+        MotivoTermino motivoTermino,
+        UsoTokens usoTokens,
+        Duration latencia
+) {
+
+    public RespostaIa {
+        exigirTexto(provedor, "O provedor é obrigatório");
+        exigirTexto(requisicaoId, "O identificador da requisição é obrigatório");
+        exigirTexto(modelo, "O modelo é obrigatório");
+        if (resultado == null || motivoTermino == null) {
+            throw new IllegalArgumentException("O resultado e o motivo de término são obrigatórios");
+        }
+        if (resultado == Resultado.CONCLUIDA) {
+            exigirTexto(texto, "O texto da resposta concluída é obrigatório");
+            if (motivoTermino != MotivoTermino.NAO_APLICAVEL || usoTokens == null) {
+                throw new IllegalArgumentException("A resposta concluída deve possuir uso de tokens e nenhum motivo de interrupção");
+            }
+        } else if (resultado == Resultado.RECUSADA
+                && (motivoTermino != MotivoTermino.RECUSA_DO_PROVEDOR || texto != null)) {
+            throw new IllegalArgumentException("A resposta recusada deve indicar a recusa sem expor texto externo");
+        } else if (resultado == Resultado.INCOMPLETA && motivoTermino == MotivoTermino.NAO_APLICAVEL) {
+            throw new IllegalArgumentException("A resposta incompleta deve indicar o motivo de término");
+        }
+        if (latencia == null || latencia.isNegative()) {
+            throw new IllegalArgumentException("A latência não pode ser nula ou negativa");
+        }
+    }
+
+    private static void exigirTexto(String valor, String mensagem) {
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalArgumentException(mensagem);
+        }
+    }
+
+    public enum Resultado {
+        CONCLUIDA,
+        RECUSADA,
+        INCOMPLETA
+    }
+
+    public enum MotivoTermino {
+        NAO_APLICAVEL,
+        RECUSA_DO_PROVEDOR,
+        LIMITE_TOKENS_SAIDA,
+        FILTRO_DE_CONTEUDO,
+        OUTRO
+    }
+
+    /** Contadores no contrato interno do gateway. */
+    public record UsoTokens(long entrada, long saida, long total) {
+
+        public UsoTokens {
+            if (entrada < 0 || saida < 0 || total < 0) {
+                throw new IllegalArgumentException("Os contadores de tokens não podem ser negativos");
+            }
+            if (total < entrada + saida) {
+                throw new IllegalArgumentException("O total de tokens não pode ser menor que entrada e saída");
+            }
+        }
+    }
+}

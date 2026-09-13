@@ -17,9 +17,9 @@ O repositório já contém uma aplicação backend executável, não apenas o pl
 - endpoints POST e GET, consulta por empresa/período, paginação e contratos JSON de sucesso e erro;
 - testes de arquitetura, regras de negócio, persistência e contratos HTTP, incluindo integração com PostgreSQL e workflow de CI.
 
-O frontend React, a autenticação JWT/RBAC, a importação completa dos CSVs, os dashboards, o cálculo dos indicadores e a integração com um provedor de IA **ainda não estão implementados**. Os pacotes e modelos existentes preparam essas próximas entregas; não significam que todas as funcionalidades da visão do produto já estão disponíveis.
+O frontend React, a importação completa dos CSVs, os dashboards e o cálculo dos indicadores **ainda não estão implementados**. A autenticação JWT e o primeiro adapter de provedor de IA já existem; RBAC detalhado, endpoint público do gateway e avaliação de risco/custo permanecem pendentes.
 
-**Uso atual: desenvolvimento e demonstração local.** A API ainda não possui autenticação e não deve ser publicada na rede.
+**Uso atual: desenvolvimento e demonstração local.** A API possui autenticação, mas ainda não deve ser publicada na rede enquanto o RBAC detalhado permanece pendente.
 
 ## Problema
 
@@ -157,7 +157,7 @@ flowchart TD
     A["Insomnia / cliente HTTP local"] --> C["Backend Spring Boot / monólito modular"]
     C --> D[("PostgreSQL 17")]
     B["Frontend React - previsto"] -. "API REST" .-> C
-    C -. "Módulo gatewayia - integração prevista" .-> F["Provedor de IA - previsto"]
+    C -. "Adapter implementado; fluxo público pendente" .-> F["OpenAI Responses API"]
 ```
 
 Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernance` são:
@@ -167,7 +167,7 @@ Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernan
 | `identidade` | Ciclo JWT, refresh/logout, administrador global, bloqueio de login e escopo empresarial implementados; RBAC detalhado por departamento/recurso permanece pendente. |
 | `organizacao` | Empresas, departamentos, colaboradores e projetos mapeados em JPA; exemplo estrutural de consulta. |
 | `ingestao` | Estrutura e normalizadores da base tratada; importação recorrente, lotes e rastreabilidade pendentes. |
-| `gatewayia` | Estrutura para integração com provedores; chamadas reais e avaliação de risco/custo pendentes. |
+| `gatewayia` | Porta independente de fornecedor e adapter da OpenAI implementados; endpoint público e avaliação de risco/custo pendentes. |
 | `governanca` | Modelos de consumo, ferramentas, modelos de IA, licenças, orçamento, faturamento e segurança; serviços e endpoints de consumo implementados. |
 | `metricas` | Modelos de produtividade e capacitação mapeados; cálculo de KPIs, ROI e maturidade pendente. |
 | `creditos` | Estrutura para pontos, níveis e reconhecimento; regras funcionais pendentes. |
@@ -391,6 +391,15 @@ registrados em `authentication_login_events`, sem senhas ou tokens. A consulta
 técnica `GET /api/admin/authentication-events` é exclusiva do administrador
 global. A regra completa e os filtros estão no
 [contrato de autenticação, bloqueio e auditoria](docs/api/autenticacao.md).
+
+## Gateway de IA
+
+O backend possui um contrato interno independente de fornecedor e um adapter funcional
+para a OpenAI Responses API. Modelo, URL, timeout e credencial são configurados por
+ambiente; a chave não possui valor versionado. Nesta etapa não existe endpoint público
+para enviar prompts: o adapter é consumido internamente pelo caso de uso e prepara a
+integração das próximas tarefas. Contratos, mapeamentos, erros e teste controlado estão
+documentados em [Contrato do Gateway de IA](docs/api/gateway-ia.md).
 
 ## API de consumo de IA
 
