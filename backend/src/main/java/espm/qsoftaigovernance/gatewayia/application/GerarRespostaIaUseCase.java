@@ -6,5 +6,5 @@ import espm.qsoftaigovernance.gatewayia.domain.SolicitacaoIa;
 /** Ponto de entrada do gateway para geração de uma resposta de IA. */
 public interface GerarRespostaIaUseCase {
 
-    RespostaIa gerar(SolicitacaoIa solicitacao);
+    RespostaIa gerar(ContextoUsoIa contexto, SolicitacaoIa solicitacao);
 }
