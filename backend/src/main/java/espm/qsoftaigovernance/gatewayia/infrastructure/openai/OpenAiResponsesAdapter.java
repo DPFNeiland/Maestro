@@ -4,6 +4,8 @@ import espm.qsoftaigovernance.gatewayia.application.FalhaProvedorIaException;
 import espm.qsoftaigovernance.gatewayia.application.FalhaProvedorIaException.Tipo;
 import espm.qsoftaigovernance.gatewayia.application.spi.ProvedorIa;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa;
+import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.MotivoTermino;
+import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.Resultado;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.UsoTokens;
 import espm.qsoftaigovernance.gatewayia.domain.SolicitacaoIa;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,12 +22,20 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 
 /** Adapter da Responses API. Nenhum tipo do fornecedor ultrapassa esta classe. */
 @Component
 public class OpenAiResponsesAdapter implements ProvedorIa {
 
     private static final String PROVEDOR = "openai";
+    private static final Set<String> LIMITES_NAO_TEMPORARIOS = Set.of(
+            "credit_balance_exhausted",
+            "organization_spend_limit_exceeded",
+            "project_spend_limit_exceeded",
+            "organization_usage_limit_exceeded",
+            "insufficient_quota"
+    );
 
     private final OpenAiProperties properties;
     private final JsonMapper jsonMapper;
@@ -47,6 +57,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
     @Override
     public RespostaIa gerar(SolicitacaoIa solicitacao) {
         Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
+        validarLimites(solicitacao);
         if (!properties.possuiCredencial()) {
             throw new FalhaProvedorIaException(Tipo.CONFIGURACAO, false, null);
         }
@@ -58,9 +69,9 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
             var latencia = Duration.ofNanos(System.nanoTime() - inicio);
 
             if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
-                throw mapearErroHttp(resposta.statusCode(), resposta.body());
+                throw mapearErroHttp(resposta);
             }
-            return mapearResposta(resposta.body(), latencia);
+            return mapearResposta(resposta.body(), latencia, requisicaoId(resposta));
         } catch (HttpTimeoutException exception) {
             throw new FalhaProvedorIaException(Tipo.TEMPO_ESGOTADO, true, null, exception);
         } catch (InterruptedException exception) {
@@ -68,6 +79,13 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
             throw new FalhaProvedorIaException(Tipo.INDISPONIVEL, true, null, exception);
         } catch (IOException exception) {
             throw new FalhaProvedorIaException(Tipo.INDISPONIVEL, true, null, exception);
+        }
+    }
+
+    private void validarLimites(SolicitacaoIa solicitacao) {
+        if (solicitacao.entrada().length() > properties.maximoCaracteresEntrada()
+                || solicitacao.maximoTokensSaida() > properties.maximoTokensSaida()) {
+            throw new FalhaProvedorIaException(Tipo.REQUISICAO_INVALIDA, false, null);
         }
     }
 
@@ -91,35 +109,127 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
         }
     }
 
-    private RespostaIa mapearResposta(String corpo, Duration latencia) {
+    private RespostaIa mapearResposta(String corpo, Duration latencia, String requisicaoExternaId) {
         try {
             var raiz = jsonMapper.readTree(corpo);
-            if (!"completed".equals(raiz.path("status").asString())) {
-                throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
-            }
-
-            var texto = extrairTexto(raiz);
-            var uso = raiz.path("usage");
-            var tokensEntrada = uso.path("input_tokens").asLong(-1);
-            var tokensSaida = uso.path("output_tokens").asLong(-1);
-            var tokensTotal = uso.path("total_tokens").asLong(-1);
-            if (texto == null || tokensEntrada < 0 || tokensSaida < 0 || tokensTotal < 0) {
-                throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
-            }
-
-            return new RespostaIa(
-                    PROVEDOR,
-                    textoObrigatorio(raiz, "id"),
-                    textoObrigatorio(raiz, "model"),
-                    texto,
-                    new UsoTokens(tokensEntrada, tokensSaida, tokensTotal),
-                    latencia
-            );
+            var status = textoObrigatorio(raiz, "status");
+            return switch (status) {
+                case "completed" -> mapearRespostaConcluida(raiz, latencia);
+                case "incomplete" -> mapearRespostaIncompleta(raiz, latencia);
+                case "failed" -> throw mapearFalhaDeProcessamento(raiz, requisicaoExternaId);
+                case "cancelled" -> throw new FalhaProvedorIaException(
+                        Tipo.PROCESSAMENTO_CANCELADO, false, null, requisicaoExternaId, null);
+                default -> throw new FalhaProvedorIaException(
+                        Tipo.RESPOSTA_INVALIDA, false, null, requisicaoExternaId, null);
+            };
         } catch (FalhaProvedorIaException exception) {
-            throw exception;
+            if (exception.requisicaoExternaId() != null || requisicaoExternaId == null) {
+                throw exception;
+            }
+            throw new FalhaProvedorIaException(
+                    exception.tipo(),
+                    exception.temporaria(),
+                    exception.codigoExterno(),
+                    requisicaoExternaId,
+                    exception);
         } catch (JacksonException | IllegalArgumentException exception) {
-            throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null, exception);
+            throw new FalhaProvedorIaException(
+                    Tipo.RESPOSTA_INVALIDA, false, null, requisicaoExternaId, exception);
         }
+    }
+
+    private RespostaIa mapearRespostaConcluida(JsonNode raiz, Duration latencia) {
+        if (possuiRecusa(raiz)) {
+            return novaResposta(
+                    raiz, Resultado.RECUSADA, null, MotivoTermino.RECUSA_DO_PROVEDOR, extrairUso(raiz, false), latencia);
+        }
+
+        var texto = extrairTexto(raiz);
+        if (texto == null) {
+            throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
+        }
+        return novaResposta(
+                raiz, Resultado.CONCLUIDA, texto, MotivoTermino.NAO_APLICAVEL, extrairUso(raiz, true), latencia);
+    }
+
+    private RespostaIa mapearRespostaIncompleta(JsonNode raiz, Duration latencia) {
+        return novaResposta(
+                raiz,
+                Resultado.INCOMPLETA,
+                extrairTexto(raiz),
+                mapearMotivoIncompleto(raiz.path("incomplete_details").path("reason").asString()),
+                extrairUso(raiz, false),
+                latencia
+        );
+    }
+
+    private static RespostaIa novaResposta(
+            JsonNode raiz,
+            Resultado resultado,
+            String texto,
+            MotivoTermino motivo,
+            UsoTokens usoTokens,
+            Duration latencia
+    ) {
+        return new RespostaIa(
+                PROVEDOR,
+                textoObrigatorio(raiz, "id"),
+                textoObrigatorio(raiz, "model"),
+                resultado,
+                texto,
+                motivo,
+                usoTokens,
+                latencia
+        );
+    }
+
+    private static UsoTokens extrairUso(JsonNode raiz, boolean obrigatorio) {
+        var uso = raiz.path("usage");
+        if (uso.isMissingNode() || uso.isNull()) {
+            if (obrigatorio) {
+                throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
+            }
+            return null;
+        }
+
+        var entrada = uso.path("input_tokens");
+        var saida = uso.path("output_tokens");
+        var total = uso.path("total_tokens");
+        if (!entrada.isIntegralNumber() || !saida.isIntegralNumber() || !total.isIntegralNumber()) {
+            throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
+        }
+        return new UsoTokens(entrada.longValue(), saida.longValue(), total.longValue());
+    }
+
+    private static boolean possuiRecusa(JsonNode raiz) {
+        for (var item : raiz.path("output")) {
+            for (var conteudo : item.path("content")) {
+                if ("refusal".equals(conteudo.path("type").asString())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static MotivoTermino mapearMotivoIncompleto(String motivo) {
+        return switch (motivo) {
+            case "max_output_tokens" -> MotivoTermino.LIMITE_TOKENS_SAIDA;
+            case "content_filter" -> MotivoTermino.FILTRO_DE_CONTEUDO;
+            default -> MotivoTermino.OUTRO;
+        };
+    }
+
+    private FalhaProvedorIaException mapearFalhaDeProcessamento(JsonNode raiz, String requisicaoExternaId) {
+        var codigo = codigoSeguro(raiz.path("error").path("code"));
+        var indisponivel = "server_error".equals(codigo) || "server_is_overloaded".equals(codigo);
+        return new FalhaProvedorIaException(
+                indisponivel ? Tipo.INDISPONIVEL : Tipo.PROCESSAMENTO_FALHOU,
+                indisponivel,
+                codigo,
+                requisicaoExternaId,
+                null
+        );
     }
 
     private static String extrairTexto(JsonNode raiz) {
@@ -148,31 +258,55 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
         return valor.asString();
     }
 
-    private FalhaProvedorIaException mapearErroHttp(int status, String corpo) {
-        var codigo = extrairCodigoSeguro(corpo);
-        if (status == 401 || status == 403) {
-            return new FalhaProvedorIaException(Tipo.AUTENTICACAO, false, codigo);
+    private FalhaProvedorIaException mapearErroHttp(HttpResponse<String> resposta) {
+        var status = resposta.statusCode();
+        var codigo = extrairCodigoSeguro(resposta.body());
+        var requisicaoExternaId = requisicaoId(resposta);
+        if (status == 401) {
+            return new FalhaProvedorIaException(Tipo.AUTENTICACAO, false, codigo, requisicaoExternaId, null);
+        }
+        if (status == 403) {
+            return new FalhaProvedorIaException(Tipo.ACESSO_NEGADO, false, codigo, requisicaoExternaId, null);
         }
         if (status == 408) {
-            return new FalhaProvedorIaException(Tipo.TEMPO_ESGOTADO, true, codigo);
+            return new FalhaProvedorIaException(Tipo.TEMPO_ESGOTADO, true, codigo, requisicaoExternaId, null);
         }
         if (status == 429) {
-            return new FalhaProvedorIaException(Tipo.LIMITE, true, codigo);
+            return new FalhaProvedorIaException(
+                    Tipo.LIMITE,
+                    codigo == null || !LIMITES_NAO_TEMPORARIOS.contains(codigo),
+                    codigo,
+                    requisicaoExternaId,
+                    null
+            );
         }
-        if (status == 400 || status == 404 || status == 409 || status == 422) {
-            return new FalhaProvedorIaException(Tipo.REQUISICAO_INVALIDA, false, codigo);
+        if (status == 409) {
+            return new FalhaProvedorIaException(Tipo.INDISPONIVEL, true, codigo, requisicaoExternaId, null);
         }
-        return new FalhaProvedorIaException(Tipo.INDISPONIVEL, status >= 500, codigo);
+        if (status >= 400 && status < 500) {
+            return new FalhaProvedorIaException(Tipo.REQUISICAO_INVALIDA, false, codigo, requisicaoExternaId, null);
+        }
+        return new FalhaProvedorIaException(Tipo.INDISPONIVEL, status >= 500, codigo, requisicaoExternaId, null);
     }
 
     private String extrairCodigoSeguro(String corpo) {
         try {
-            var codigo = jsonMapper.readTree(corpo).path("error").path("code");
-            if (codigo.isString() && codigo.asString().matches("[A-Za-z0-9._-]{1,100}")) {
-                return codigo.asString();
-            }
+            return codigoSeguro(jsonMapper.readTree(corpo).path("error").path("code"));
         } catch (JacksonException ignored) {
             // O corpo externo não é propagado quando não segue o contrato esperado.
+        }
+        return null;
+    }
+
+    private static String requisicaoId(HttpResponse<?> resposta) {
+        return resposta.headers().firstValue("x-request-id")
+                .filter(valor -> valor.matches("[A-Za-z0-9._-]{1,100}"))
+                .orElse(null);
+    }
+
+    private static String codigoSeguro(JsonNode codigo) {
+        if (codigo.isString() && codigo.asString().matches("[A-Za-z0-9._-]{1,100}")) {
+            return codigo.asString();
         }
         return null;
     }
