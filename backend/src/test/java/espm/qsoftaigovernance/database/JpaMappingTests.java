@@ -12,6 +12,7 @@ import espm.qsoftaigovernance.governanca.infrastructure.persistence.LicencaIaJpa
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.ModeloIaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.OrcamentoIaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.RegistroUsoIaJpaEntity;
+import espm.qsoftaigovernance.gatewayia.infrastructure.persistence.MetadadoUsoIaJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.BuildJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.DeploymentJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.IssueJpaEntity;
@@ -57,7 +58,8 @@ class JpaMappingTests {
             TreinamentoJpaEntity.class,
             UsuarioAutenticacaoJpaEntity.class,
             RefreshTokenJpaEntity.class,
-            EventoAutenticacaoJpaEntity.class
+            EventoAutenticacaoJpaEntity.class,
+            MetadadoUsoIaJpaEntity.class
     );
 
     @Autowired
