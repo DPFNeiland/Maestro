@@ -55,6 +55,9 @@ jobs:
       - name: Enable Maven Wrapper
         run: chmod +x mvnw
 
+      - name: Configure ephemeral JWT secret
+        run: echo "AUTH_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Validate PostgreSQL connection
         env:
           DB_HOST: localhost

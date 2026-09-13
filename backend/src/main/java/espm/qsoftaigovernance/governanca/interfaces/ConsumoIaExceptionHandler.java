@@ -5,6 +5,7 @@ import espm.qsoftaigovernance.governanca.application.ConsultaConsumoIaInvalidaEx
 import espm.qsoftaigovernance.governanca.application.ConsumoIaNaoEncontradoException;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaInvalidoException;
 import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
+import espm.qsoftaigovernance.identidade.application.AcessoEmpresaNegadoException;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -20,6 +21,12 @@ import static espm.qsoftaigovernance.governanca.interfaces.HttpExceptionHandler.
 @Profile({"dev", "test"})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConsumoIaExceptionHandler {
+
+    @ExceptionHandler(AcessoEmpresaNegadoException.class)
+    public ProblemDetail acessoEmpresaNegado(AcessoEmpresaNegadoException exception) {
+        return problema(HttpStatus.FORBIDDEN, "ACESSO_NEGADO",
+                "A identidade autenticada não possui acesso à empresa solicitada.");
+    }
 
     @ExceptionHandler(ConsultaConsumoIaInvalidaException.class)
     public ProblemDetail consultaInvalida(ConsultaConsumoIaInvalidaException exception) {
