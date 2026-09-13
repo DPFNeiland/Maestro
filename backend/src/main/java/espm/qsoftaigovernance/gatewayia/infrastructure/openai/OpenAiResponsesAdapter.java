@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 /** Adapter da Responses API. Nenhum tipo do fornecedor ultrapassa esta classe. */
 @Component
@@ -40,6 +41,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
     private final OpenAiProperties properties;
     private final JsonMapper jsonMapper;
     private final HttpClient httpClient;
+    private final PoliticaResilienciaOpenAi resiliencia;
 
     @Autowired
     public OpenAiResponsesAdapter(OpenAiProperties properties) {
@@ -52,6 +54,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
         this.properties = Objects.requireNonNull(properties, "As configurações da OpenAI são obrigatórias");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "O conversor JSON é obrigatório");
         this.httpClient = Objects.requireNonNull(httpClient, "O cliente HTTP é obrigatório");
+        this.resiliencia = new PoliticaResilienciaOpenAi(properties);
     }
 
     @Override
@@ -72,10 +75,15 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
         }
 
         var inicio = System.nanoTime();
+        var requisicaoHttp = criarRequisicao(solicitacao);
+        return resiliencia.executar(() -> executarChamada(requisicaoHttp, inicio));
+    }
+
+    private RespostaIa executarChamada(HttpRequest requisicao, long inicioNanos) {
         try {
-            var resposta = httpClient.send(criarRequisicao(solicitacao),
+            var resposta = httpClient.send(requisicao,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            var latencia = Duration.ofNanos(System.nanoTime() - inicio);
+            var latencia = Duration.ofNanos(System.nanoTime() - inicioNanos);
 
             if (resposta.statusCode() < 200 || resposta.statusCode() >= 300) {
                 throw mapearErroHttp(resposta);
@@ -85,7 +93,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
             throw new FalhaProvedorIaException(Tipo.TEMPO_ESGOTADO, true, null, exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new FalhaProvedorIaException(Tipo.INDISPONIVEL, true, null, exception);
+            throw new FalhaProvedorIaException(Tipo.PROCESSAMENTO_CANCELADO, false, null, exception);
         } catch (IOException exception) {
             throw new FalhaProvedorIaException(Tipo.INDISPONIVEL, true, null, exception);
         }
@@ -109,6 +117,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
             return HttpRequest.newBuilder(properties.responsesEndpoint())
                     .timeout(properties.timeout())
                     .header("Authorization", "Bearer " + properties.apiKey())
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonMapper.writeValueAsString(corpo), StandardCharsets.UTF_8))
