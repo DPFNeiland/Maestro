@@ -1,7 +1,13 @@
 package espm.qsoftaigovernance.identidade.infrastructure.persistence;
 
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase.Evento;
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase.Filtro;
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase.Pagina;
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase.ResultadoEvento;
+import espm.qsoftaigovernance.identidade.application.ConsultarAuditoriaAutenticacaoUseCase.TipoEvento;
 import espm.qsoftaigovernance.identidade.application.spi.AutenticacaoRepository;
 import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -15,15 +21,18 @@ public class AutenticacaoRepositoryJpa implements AutenticacaoRepository {
 
     private final UsuarioAutenticacaoSpringDataRepository usuarios;
     private final RefreshTokenSpringDataRepository refreshTokens;
+    private final EventoAutenticacaoSpringDataRepository eventos;
     private final EntityManager entityManager;
 
     public AutenticacaoRepositoryJpa(
             UsuarioAutenticacaoSpringDataRepository usuarios,
             RefreshTokenSpringDataRepository refreshTokens,
+            EventoAutenticacaoSpringDataRepository eventos,
             EntityManager entityManager
     ) {
         this.usuarios = Objects.requireNonNull(usuarios);
         this.refreshTokens = Objects.requireNonNull(refreshTokens);
+        this.eventos = Objects.requireNonNull(eventos);
         this.entityManager = Objects.requireNonNull(entityManager);
     }
 
@@ -81,20 +90,44 @@ public class AutenticacaoRepositoryJpa implements AutenticacaoRepository {
     }
 
     @Override
-    public void registrarEventoLogin(
+    public void registrarEventoAutenticacao(
             UUID id,
             String usuarioId,
+            String tenantId,
             String emailNormalizado,
-            ResultadoLogin resultado,
+            TipoEvento tipo,
+            ResultadoEvento resultado,
+            String origem,
             Instant ocorridoEm
     ) {
-        entityManager.persist(new EventoLoginJpaEntity(id, usuarioId, emailNormalizado, resultado, ocorridoEm));
+        eventos.save(new EventoAutenticacaoJpaEntity(
+                id, usuarioId, tenantId, emailNormalizado, tipo, resultado, origem, ocorridoEm
+        ));
+    }
+
+    @Override
+    public Pagina consultarEventos(Filtro filtro) {
+        var pagina = eventos.consultar(
+                filtro.tenantId(), filtro.usuarioId(), filtro.tipo(), filtro.resultado(),
+                PageRequest.of(filtro.pagina(), filtro.tamanho())
+        );
+        var itens = pagina.getContent().stream()
+                .map(evento -> new Evento(
+                        evento.getId(), evento.getTenantId(), evento.getUsuarioId(),
+                        evento.getEmailNormalizado(), evento.getTipo(), evento.getResultado(),
+                        evento.getOrigem(), evento.getOcorridoEm()
+                ))
+                .toList();
+        return new Pagina(
+                itens, pagina.getNumber(), pagina.getSize(), pagina.getTotalElements(), pagina.getTotalPages()
+        );
     }
 
     private Usuario mapearUsuario(UsuarioAutenticacaoJpaEntity usuario) {
         return new Usuario(
                 usuario.getId(),
                 usuario.getEmpresaId(),
+                usuario.getEmailNormalizado(),
                 usuario.getSenhaHash(),
                 usuarios.estaEfetivamenteAtivo(usuario.getId()),
                 usuario.getPapel(),
