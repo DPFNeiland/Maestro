@@ -55,6 +55,15 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
     }
 
     @Override
+    public Identificacao identificar(SolicitacaoIa solicitacao) {
+        Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
+        return new Identificacao(
+                PROVEDOR,
+                solicitacao.modelo() == null ? properties.modelo() : solicitacao.modelo()
+        );
+    }
+
+    @Override
     public RespostaIa gerar(SolicitacaoIa solicitacao) {
         Objects.requireNonNull(solicitacao, "A solicitação de IA é obrigatória");
         validarLimites(solicitacao);
@@ -141,7 +150,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
     private RespostaIa mapearRespostaConcluida(JsonNode raiz, Duration latencia) {
         if (possuiRecusa(raiz)) {
             return novaResposta(
-                    raiz, Resultado.RECUSADA, null, MotivoTermino.RECUSA_DO_PROVEDOR, extrairUso(raiz, false), latencia);
+                    raiz, Resultado.RECUSADA, null, MotivoTermino.RECUSA_DO_PROVEDOR, extrairUso(raiz), latencia);
         }
 
         var texto = extrairTexto(raiz);
@@ -149,7 +158,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
             throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
         }
         return novaResposta(
-                raiz, Resultado.CONCLUIDA, texto, MotivoTermino.NAO_APLICAVEL, extrairUso(raiz, true), latencia);
+                raiz, Resultado.CONCLUIDA, texto, MotivoTermino.NAO_APLICAVEL, extrairUso(raiz), latencia);
     }
 
     private RespostaIa mapearRespostaIncompleta(JsonNode raiz, Duration latencia) {
@@ -158,7 +167,7 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
                 Resultado.INCOMPLETA,
                 extrairTexto(raiz),
                 mapearMotivoIncompleto(raiz.path("incomplete_details").path("reason").asString()),
-                extrairUso(raiz, false),
+                extrairUso(raiz),
                 latencia
         );
     }
@@ -179,26 +188,34 @@ public class OpenAiResponsesAdapter implements ProvedorIa {
                 texto,
                 motivo,
                 usoTokens,
+                null,
                 latencia
         );
     }
 
-    private static UsoTokens extrairUso(JsonNode raiz, boolean obrigatorio) {
+    private static UsoTokens extrairUso(JsonNode raiz) {
         var uso = raiz.path("usage");
         if (uso.isMissingNode() || uso.isNull()) {
-            if (obrigatorio) {
-                throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
-            }
             return null;
         }
 
-        var entrada = uso.path("input_tokens");
-        var saida = uso.path("output_tokens");
-        var total = uso.path("total_tokens");
-        if (!entrada.isIntegralNumber() || !saida.isIntegralNumber() || !total.isIntegralNumber()) {
+        var entrada = tokenOpcional(uso, "input_tokens");
+        var saida = tokenOpcional(uso, "output_tokens");
+        var total = tokenOpcional(uso, "total_tokens");
+        return entrada == null && saida == null && total == null
+                ? null
+                : new UsoTokens(entrada, saida, total);
+    }
+
+    private static Long tokenOpcional(JsonNode uso, String campo) {
+        var valor = uso.path(campo);
+        if (valor.isMissingNode() || valor.isNull()) {
+            return null;
+        }
+        if (!valor.isIntegralNumber()) {
             throw new FalhaProvedorIaException(Tipo.RESPOSTA_INVALIDA, false, null);
         }
-        return new UsoTokens(entrada.longValue(), saida.longValue(), total.longValue());
+        return valor.longValue();
     }
 
     private static boolean possuiRecusa(JsonNode raiz) {
