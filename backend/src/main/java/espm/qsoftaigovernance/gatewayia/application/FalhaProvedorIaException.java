@@ -57,6 +57,7 @@ public class FalhaProvedorIaException extends RuntimeException {
             case LIMITE -> "O limite do provedor de IA foi atingido";
             case INDISPONIVEL -> "O provedor de IA está indisponível";
             case TEMPO_ESGOTADO -> "O provedor de IA excedeu o tempo limite";
+            case CIRCUITO_ABERTO -> "O provedor de IA está temporariamente indisponível";
             case PROCESSAMENTO_FALHOU -> "O provedor de IA não concluiu o processamento";
             case PROCESSAMENTO_CANCELADO -> "O processamento da solicitação de IA foi cancelado";
             case RESPOSTA_INVALIDA -> "O provedor de IA retornou uma resposta inválida";
@@ -71,6 +72,7 @@ public class FalhaProvedorIaException extends RuntimeException {
         LIMITE,
         INDISPONIVEL,
         TEMPO_ESGOTADO,
+        CIRCUITO_ABERTO,
         PROCESSAMENTO_FALHOU,
         PROCESSAMENTO_CANCELADO,
         RESPOSTA_INVALIDA
