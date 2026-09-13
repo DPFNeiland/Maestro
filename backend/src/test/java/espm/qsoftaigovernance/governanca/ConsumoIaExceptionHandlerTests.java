@@ -86,7 +86,9 @@ class ConsumoIaExceptionHandlerTests {
     private static MockMvc mvc(RuntimeException falha) {
         var consulta = mock(ConsultarConsumoIaUseCase.class);
         when(consulta.consultarPorId(anyString(), anyString())).thenThrow(falha);
-        return MockMvcBuilders.standaloneSetup(new ConsumoIaController(comando -> { throw falha; }, consulta),
+        return MockMvcBuilders.standaloneSetup(new ConsumoIaController(
+                        comando -> { throw falha; }, consulta, empresaId -> {
+                        }),
                         new OutroController())
                 .setControllerAdvice(new ConsumoIaExceptionHandler(), new HttpExceptionHandler())
                 .build();

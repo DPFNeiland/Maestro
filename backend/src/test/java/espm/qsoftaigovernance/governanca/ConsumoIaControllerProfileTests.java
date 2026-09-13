@@ -5,6 +5,7 @@ import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.interfaces.ConsumoIaController;
 import espm.qsoftaigovernance.governanca.interfaces.ConsumoIaExceptionHandler;
 import espm.qsoftaigovernance.governanca.interfaces.HttpExceptionHandler;
+import espm.qsoftaigovernance.identidade.application.EscopoEmpresaUseCase;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -24,6 +25,8 @@ class ConsumoIaControllerProfileTests {
             });
             contexto.register(ConsumoIaController.class, ConsumoIaExceptionHandler.class, HttpExceptionHandler.class);
             contexto.registerBean(ConsultarConsumoIaUseCase.class, () -> mock(ConsultarConsumoIaUseCase.class));
+            contexto.registerBean(EscopoEmpresaUseCase.class, () -> empresaId -> {
+            });
             contexto.refresh();
             assertThat(contexto.getBeansOfType(ConsumoIaController.class))
                     .hasSize(perfil.equals("dev") || perfil.equals("test") ? 1 : 0);

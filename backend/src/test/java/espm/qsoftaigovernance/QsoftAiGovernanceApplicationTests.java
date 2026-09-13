@@ -49,7 +49,7 @@ class QsoftAiGovernanceApplicationTests {
                 "organizacao", Set.<String>of(),
                 "ingestao", Set.of("organizacao::api"),
                 "gatewayia", Set.of("identidade::api", "organizacao::api", "governanca::api"),
-                "governanca", Set.<String>of(),
+                "governanca", Set.of("identidade::api"),
                 "metricas", Set.of("organizacao::api"),
                 "creditos", Set.of("metricas::api"),
                 "dashboards", Set.of("metricas::api", "governanca::api", "creditos::api")
