@@ -9,14 +9,15 @@ Para o MVP, a OpenAI é o provedor técnico global da plataforma; a lista
 `approved_ai_tools.csv` continuará sendo aplicada posteriormente como regra de uso por
 empresa, sem alterar a escolha do adapter desta entrega.
 
-Esta entrega implementa o adapter de saída. Endpoint público, seleção da ferramenta por
-empresa, avaliação prévia de risco/custo e persistência das métricas pertencem a tarefas
-posteriores do gateway.
+Esta entrega implementa o adapter de saída e a persistência segura dos metadados de uso.
+Endpoint público, seleção da ferramenta por empresa e o motor de avaliação prévia de
+risco/custo pertencem a tarefas posteriores do gateway.
 
 ## Contrato interno
 
 O caso de uso `GerarRespostaIaUseCase` depende da porta `ProvedorIa`. O domínio não
-recebe objetos, exceções ou SDKs da OpenAI.
+recebe objetos, exceções ou SDKs da OpenAI. Toda execução também recebe um
+`ContextoUsoIa` com `tenantId`, `usuarioId` e categoria de risco opcional.
 
 Entrada (`SolicitacaoIa`):
 
@@ -28,7 +29,7 @@ Entrada (`SolicitacaoIa`):
 
 Saída (`RespostaIa`):
 
-| Campo | Tipo/unidade | Origem na Responses API |
+| Campo | Tipo/unidade | Origem/regra |
 | --- | --- | --- |
 | `provedor` | texto | Valor interno `openai`. |
 | `requisicaoId` | texto | `id`. |
@@ -39,16 +40,44 @@ Saída (`RespostaIa`):
 | `usoTokens.entrada` | tokens | `usage.input_tokens`. |
 | `usoTokens.saida` | tokens | `usage.output_tokens`. |
 | `usoTokens.total` | tokens | `usage.total_tokens`. |
+| `custoUsd` | USD | Opcional; somente uma fonte explícita pode informá-lo. |
 | `latencia` | duração | Tempo medido pelo adapter. |
 
-`usoTokens` é obrigatório em respostas concluídas e opcional em recusas ou respostas
-incompletas, pois o provedor pode não devolver a seção `usage` nesses resultados. Os
+`usoTokens` é opcional em qualquer resultado, pois o provedor pode não devolver a seção
+`usage`; seus contadores também permanecem individualmente ausentes quando não forem
+informados. Os
 motivos externos `max_output_tokens` e `content_filter` são convertidos respectivamente
 para `LIMITE_TOKENS_SAIDA` e `FILTRO_DE_CONTEUDO`; outros motivos viram `OUTRO`.
 
 O adapter envia `store=false`. O código não registra prompt, resposta, token completo ou
 credencial. Não há repetição automática nesta primeira versão, evitando duplicar consumo
 ou cobrança em chamadas cujo resultado seja incerto.
+
+## Metadados persistidos
+
+A tabela `ai_gateway_usage_metadata` é uma trilha específica do Gateway e não substitui
+`ai_usage_logs`, que representa o consumo consolidado da base analítica. O esquema
+permitido contém somente:
+
+| Campo | Regra |
+| --- | --- |
+| `usage_metadata_id`, `occurred_at` | Identificação e timestamp do evento. |
+| `company_id`, `user_id` | Tenant e usuário responsáveis pela chamada. |
+| `provider`, `model` | Provedor e modelo efetivamente selecionados. |
+| `input_tokens`, `output_tokens` | Contadores independentes e opcionais retornados pelo provedor. |
+| `cost_usd` | Custo opcional; permanece `NULL` enquanto não houver valor calculado por fonte explícita. |
+| `latency_ms` | Latência retornada pelo adapter ou medida localmente nas falhas. |
+| `status` | `CONCLUIDA`, `RECUSADA`, `INCOMPLETA`, `BLOQUEADA` ou `ERRO`. |
+| `error_type`, `error_code` | Classificação técnica segura, sem mensagem externa. |
+| `risk_category` | `BAIXO`, `MEDIO`, `ALTO` ou `CRITICO`, quando aplicável. |
+| `external_request_id` | Identificador técnico opcional para rastreamento. |
+
+Não existem campos de prompt, resposta ou corpo HTTP. Códigos e identificadores externos
+fora do formato técnico permitido são descartados. O custo não é inferido a partir de uma
+tabela desatualizada nem preenchido com zero: quando indisponível, permanece ausente.
+Chamadas concluídas e falhas normalizadas são registradas automaticamente pelo caso de
+uso. `RegistrarBloqueioIaUseCase` registra a decisão de risco por uma operação que sequer
+recebe o conteúdo bloqueado.
 
 ## Configuração
 
@@ -93,9 +122,10 @@ preservado como `requisicaoExternaId`, sem armazenar prompt, resposta ou credenc
 
 `OpenAiResponsesAdapterTests` inicia um servidor HTTP local efêmero e exercita o fluxo
 caso de uso → porta → adapter. A suíte valida sucesso textual, recusa, resposta incompleta,
-falha de processamento, limites locais e HTTP 429 temporário e financeiro. Também comprova
-que mensagens externas e credenciais não vazam pelo contrato. O teste não consome créditos
-nem depende da disponibilidade do provedor.
+falha de processamento, limites locais e HTTP 429 temporário e financeiro.
+`MetadadoUsoIaPersistenceTests` inspeciona a tabela após chamada concluída, bloqueada e
+com erro, além de verificar que conteúdo integral não aparece nos registros nem nos logs
+capturados. Os testes não consomem créditos nem dependem da disponibilidade do provedor.
 
 Para executar:
 

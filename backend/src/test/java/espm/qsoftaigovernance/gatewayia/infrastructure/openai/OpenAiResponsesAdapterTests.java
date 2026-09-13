@@ -2,9 +2,11 @@ package espm.qsoftaigovernance.gatewayia.infrastructure.openai;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import espm.qsoftaigovernance.gatewayia.application.ContextoUsoIa;
 import espm.qsoftaigovernance.gatewayia.application.FalhaProvedorIaException;
 import espm.qsoftaigovernance.gatewayia.application.FalhaProvedorIaException.Tipo;
 import espm.qsoftaigovernance.gatewayia.application.internal.GerarRespostaIaService;
+import espm.qsoftaigovernance.gatewayia.domain.RespostaIa;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.MotivoTermino;
 import espm.qsoftaigovernance.gatewayia.domain.RespostaIa.Resultado;
 import espm.qsoftaigovernance.gatewayia.domain.SolicitacaoIa;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -26,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OpenAiResponsesAdapterTests {
 
     private static final String CHAVE = "chave-controlada-do-teste";
+    private static final ContextoUsoIa CONTEXTO = new ContextoUsoIa("empresa-teste", "usuario-teste", null);
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final AtomicReference<String> autorizacaoRecebida = new AtomicReference<>();
@@ -41,7 +45,8 @@ class OpenAiResponsesAdapterTests {
         var baseUrl = URI.create("http://127.0.0.1:" + servidor.getAddress().getPort() + "/v1");
         var properties = new OpenAiProperties(
                 baseUrl, CHAVE, "gpt-4o-mini", Duration.ofSeconds(2), 50_000, 4_096);
-        servico = new GerarRespostaIaService(new OpenAiResponsesAdapter(properties));
+        servico = new GerarRespostaIaService(
+                new OpenAiResponsesAdapter(properties), metadado -> { }, Clock.systemUTC());
     }
 
     @AfterEach
@@ -64,7 +69,7 @@ class OpenAiResponsesAdapterTests {
                 }
                 """));
 
-        var resposta = servico.gerar(new SolicitacaoIa(null, "Resuma o relatório", 120));
+        var resposta = gerar(new SolicitacaoIa(null, "Resuma o relatório", 120));
 
         assertThat(resposta.provedor()).isEqualTo("openai");
         assertThat(resposta.requisicaoId()).isEqualTo("resp_123");
@@ -75,6 +80,7 @@ class OpenAiResponsesAdapterTests {
         assertThat(resposta.usoTokens().entrada()).isEqualTo(11);
         assertThat(resposta.usoTokens().saida()).isEqualTo(4);
         assertThat(resposta.usoTokens().total()).isEqualTo(15);
+        assertThat(resposta.custoUsd()).isNull();
         assertThat(resposta.latencia()).isGreaterThanOrEqualTo(Duration.ZERO);
         assertThat(autorizacaoRecebida).hasValue("Bearer " + CHAVE);
 
@@ -83,6 +89,48 @@ class OpenAiResponsesAdapterTests {
         assertThat(requisicao.path("input").asString()).isEqualTo("Resuma o relatório");
         assertThat(requisicao.path("max_output_tokens").asInt()).isEqualTo(120);
         assertThat(requisicao.path("store").asBoolean()).isFalse();
+    }
+
+    @Test
+    void deveConcluirQuandoOProvedorNaoInformarUsoDeTokens() {
+        servidor.createContext("/v1/responses", exchange -> responder(exchange, 200, """
+                {
+                  "id": "resp_sem_uso",
+                  "status": "completed",
+                  "model": "gpt-4o-mini-2024-07-18",
+                  "output": [{
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Resposta sem contadores"}]
+                  }]
+                }
+                """));
+
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
+
+        assertThat(resposta.resultado()).isEqualTo(Resultado.CONCLUIDA);
+        assertThat(resposta.usoTokens()).isNull();
+    }
+
+    @Test
+    void devePreservarSomenteOsContadoresInformadosPeloProvedor() {
+        servidor.createContext("/v1/responses", exchange -> responder(exchange, 200, """
+                {
+                  "id": "resp_uso_parcial",
+                  "status": "completed",
+                  "model": "gpt-4o-mini-2024-07-18",
+                  "output": [{
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Resposta com uso parcial"}]
+                  }],
+                  "usage": {"input_tokens": 9}
+                }
+                """));
+
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
+
+        assertThat(resposta.usoTokens().entrada()).isEqualTo(9L);
+        assertThat(resposta.usoTokens().saida()).isNull();
+        assertThat(resposta.usoTokens().total()).isNull();
     }
 
     @Test
@@ -100,7 +148,7 @@ class OpenAiResponsesAdapterTests {
                 }
                 """));
 
-        var resposta = servico.gerar(new SolicitacaoIa(null, "Entrada", 20));
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
 
         assertThat(resposta.resultado()).isEqualTo(Resultado.RECUSADA);
         assertThat(resposta.motivoTermino()).isEqualTo(MotivoTermino.RECUSA_DO_PROVEDOR);
@@ -124,7 +172,7 @@ class OpenAiResponsesAdapterTests {
                 }
                 """));
 
-        var resposta = servico.gerar(new SolicitacaoIa(null, "Entrada", 20));
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 20));
 
         assertThat(resposta.resultado()).isEqualTo(Resultado.INCOMPLETA);
         assertThat(resposta.motivoTermino()).isEqualTo(MotivoTermino.LIMITE_TOKENS_SAIDA);
@@ -143,7 +191,7 @@ class OpenAiResponsesAdapterTests {
                 }
                 """));
 
-        assertThatThrownBy(() -> servico.gerar(new SolicitacaoIa("gpt-4o-mini", "Entrada", 10)))
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa("gpt-4o-mini", "Entrada", 10)))
                 .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
                     assertThat(exception.tipo()).isEqualTo(Tipo.LIMITE);
                     assertThat(exception.temporaria()).isTrue();
@@ -161,7 +209,7 @@ class OpenAiResponsesAdapterTests {
                 {"error": {"code": "credit_balance_exhausted", "message": "sem créditos"}}
                 """));
 
-        assertThatThrownBy(() -> servico.gerar(new SolicitacaoIa(null, "Entrada", 10)))
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
                 .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
                     assertThat(exception.tipo()).isEqualTo(Tipo.LIMITE);
                     assertThat(exception.temporaria()).isFalse();
@@ -182,7 +230,7 @@ class OpenAiResponsesAdapterTests {
                 }
                 """));
 
-        assertThatThrownBy(() -> servico.gerar(new SolicitacaoIa(null, "Entrada", 10)))
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
                 .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
                     assertThat(exception.tipo()).isEqualTo(Tipo.INDISPONIVEL);
                     assertThat(exception.temporaria()).isTrue();
@@ -194,13 +242,13 @@ class OpenAiResponsesAdapterTests {
 
     @Test
     void deveRejeitarSolicitacaoAcimaDosLimitesAntesDaChamada() {
-        assertThatThrownBy(() -> servico.gerar(new SolicitacaoIa(null, "x".repeat(50_001), 10)))
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "x".repeat(50_001), 10)))
                 .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
                     assertThat(exception.tipo()).isEqualTo(Tipo.REQUISICAO_INVALIDA);
                     assertThat(exception.temporaria()).isFalse();
                 });
 
-        assertThatThrownBy(() -> servico.gerar(new SolicitacaoIa(null, "Entrada", 4_097)))
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 4_097)))
                 .isInstanceOf(FalhaProvedorIaException.class)
                 .hasMessage("A solicitação de IA é inválida");
     }
@@ -214,5 +262,9 @@ class OpenAiResponsesAdapterTests {
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
+    }
+
+    private RespostaIa gerar(SolicitacaoIa solicitacao) {
+        return servico.gerar(CONTEXTO, solicitacao);
     }
 }
