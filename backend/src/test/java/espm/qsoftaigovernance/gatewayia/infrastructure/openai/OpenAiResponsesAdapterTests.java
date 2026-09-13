@@ -21,6 +21,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +36,9 @@ class OpenAiResponsesAdapterTests {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final AtomicReference<String> autorizacaoRecebida = new AtomicReference<>();
     private final AtomicReference<String> corpoRecebido = new AtomicReference<>();
+    private final ConcurrentLinkedQueue<String> idempotenciasRecebidas = new ConcurrentLinkedQueue<>();
     private HttpServer servidor;
+    private URI baseUrl;
     private GerarRespostaIaService servico;
 
     @BeforeEach
@@ -42,11 +46,8 @@ class OpenAiResponsesAdapterTests {
         servidor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         servidor.start();
 
-        var baseUrl = URI.create("http://127.0.0.1:" + servidor.getAddress().getPort() + "/v1");
-        var properties = new OpenAiProperties(
-                baseUrl, CHAVE, "gpt-4o-mini", Duration.ofSeconds(2), 50_000, 4_096);
-        servico = new GerarRespostaIaService(
-                new OpenAiResponsesAdapter(properties), metadado -> { }, Clock.systemUTC());
+        baseUrl = URI.create("http://127.0.0.1:" + servidor.getAddress().getPort() + "/v1");
+        configurarResiliencia(Duration.ofSeconds(2), 3, Duration.ofMillis(5), 5, Duration.ofMillis(100));
     }
 
     @AfterEach
@@ -83,12 +84,108 @@ class OpenAiResponsesAdapterTests {
         assertThat(resposta.custoUsd()).isNull();
         assertThat(resposta.latencia()).isGreaterThanOrEqualTo(Duration.ZERO);
         assertThat(autorizacaoRecebida).hasValue("Bearer " + CHAVE);
+        assertThat(idempotenciasRecebidas).allMatch(valor -> valor != null && !valor.isBlank());
 
         var requisicao = jsonMapper.readTree(corpoRecebido.get());
         assertThat(requisicao.path("model").asString()).isEqualTo("gpt-4o-mini");
         assertThat(requisicao.path("input").asString()).isEqualTo("Resuma o relatório");
         assertThat(requisicao.path("max_output_tokens").asInt()).isEqualTo(120);
         assertThat(requisicao.path("store").asBoolean()).isFalse();
+    }
+
+    @Test
+    void deveInterromperChamadaAoExcederTimeoutERetornarErroControlado() {
+        configurarResiliencia(Duration.ofMillis(50), 1, Duration.ofMillis(5), 5, Duration.ofMillis(100));
+        var tentativas = new AtomicInteger();
+        servidor.createContext("/v1/responses", exchange -> {
+            tentativas.incrementAndGet();
+            aguardar(Duration.ofMillis(250));
+            responder(exchange, 200, respostaConcluida("resp_atrasada"));
+        });
+
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
+                .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
+                    assertThat(exception.tipo()).isEqualTo(Tipo.TEMPO_ESGOTADO);
+                    assertThat(exception.temporaria()).isTrue();
+                    assertThat(exception.getMessage())
+                            .doesNotContain(CHAVE)
+                            .doesNotContain("Entrada");
+                });
+        assertThat(tentativas).hasValue(1);
+    }
+
+    @Test
+    void deveRepetirSomenteFalhaElegivelComBackoffEChaveIdempotente() {
+        configurarResiliencia(Duration.ofSeconds(2), 3, Duration.ofMillis(10), 5, Duration.ofMillis(100));
+        var tentativas = new AtomicInteger();
+        servidor.createContext("/v1/responses", exchange -> {
+            if (tentativas.incrementAndGet() < 3) {
+                responder(exchange, 503, """
+                        {"error": {"code": "server_overloaded", "message": "detalhe externo"}}
+                        """);
+                return;
+            }
+            responder(exchange, 200, respostaConcluida("resp_retry"));
+        });
+
+        var resposta = gerar(new SolicitacaoIa(null, "Entrada", 10));
+
+        assertThat(resposta.resultado()).isEqualTo(Resultado.CONCLUIDA);
+        assertThat(tentativas).hasValue(3);
+        assertThat(idempotenciasRecebidas).hasSize(3);
+        assertThat(idempotenciasRecebidas.stream().distinct()).hasSize(1);
+    }
+
+    @Test
+    void naoDeveRepetirFalhaNaoElegivel() {
+        configurarResiliencia(Duration.ofSeconds(2), 3, Duration.ofMillis(5), 5, Duration.ofMillis(100));
+        var tentativas = new AtomicInteger();
+        servidor.createContext("/v1/responses", exchange -> {
+            tentativas.incrementAndGet();
+            responder(exchange, 400, """
+                    {"error": {"code": "invalid_request", "message": "detalhe externo"}}
+                    """);
+        });
+
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
+                .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
+                    assertThat(exception.tipo()).isEqualTo(Tipo.REQUISICAO_INVALIDA);
+                    assertThat(exception.temporaria()).isFalse();
+                });
+        assertThat(tentativas).hasValue(1);
+    }
+
+    @Test
+    void deveAbrirCircuitoEBloquearAteUmaChamadaDeRecuperacao() throws InterruptedException {
+        configurarResiliencia(Duration.ofSeconds(2), 1, Duration.ofMillis(5), 2, Duration.ofMillis(80));
+        var tentativas = new AtomicInteger();
+        servidor.createContext("/v1/responses", exchange -> {
+            var tentativa = tentativas.incrementAndGet();
+            if (tentativa <= 2) {
+                responder(exchange, 503, """
+                        {"error": {"code": "server_overloaded", "message": "detalhe externo"}}
+                        """);
+                return;
+            }
+            responder(exchange, 200, respostaConcluida("resp_recuperada_" + tentativa));
+        });
+
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
+                .isInstanceOf(FalhaProvedorIaException.class);
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
+                .isInstanceOf(FalhaProvedorIaException.class);
+
+        assertThatThrownBy(() -> gerar(new SolicitacaoIa(null, "Entrada", 10)))
+                .isInstanceOfSatisfying(FalhaProvedorIaException.class, exception -> {
+                    assertThat(exception.tipo()).isEqualTo(Tipo.CIRCUITO_ABERTO);
+                    assertThat(exception.getMessage()).doesNotContain(CHAVE);
+                });
+        assertThat(tentativas).hasValue(2);
+
+        Thread.sleep(Duration.ofMillis(120));
+        assertThat(gerar(new SolicitacaoIa(null, "Entrada", 10)).resultado()).isEqualTo(Resultado.CONCLUIDA);
+        assertThat(gerar(new SolicitacaoIa(null, "Entrada", 10)).resultado()).isEqualTo(Resultado.CONCLUIDA);
+        assertThat(tentativas).hasValue(4);
     }
 
     @Test
@@ -255,6 +352,7 @@ class OpenAiResponsesAdapterTests {
 
     private void responder(HttpExchange exchange, int status, String corpo) throws IOException {
         autorizacaoRecebida.set(exchange.getRequestHeaders().getFirst("Authorization"));
+        idempotenciasRecebidas.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
         corpoRecebido.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         var bytes = corpo.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -262,6 +360,53 @@ class OpenAiResponsesAdapterTests {
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
+    }
+
+    private void configurarResiliencia(
+            Duration timeout,
+            int maximoTentativas,
+            Duration backoffInicial,
+            int limiarFalhasCircuito,
+            Duration duracaoCircuitoAberto
+    ) {
+        var properties = new OpenAiProperties(
+                baseUrl,
+                CHAVE,
+                "gpt-4o-mini",
+                timeout,
+                50_000,
+                4_096,
+                maximoTentativas,
+                backoffInicial,
+                limiarFalhasCircuito,
+                duracaoCircuitoAberto
+        );
+        servico = new GerarRespostaIaService(
+                new OpenAiResponsesAdapter(properties), metadado -> { }, Clock.systemUTC());
+    }
+
+    private static String respostaConcluida(String id) {
+        return """
+                {
+                  "id": "%s",
+                  "status": "completed",
+                  "model": "gpt-4o-mini-2024-07-18",
+                  "output": [{
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Resposta controlada"}]
+                  }],
+                  "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
+                }
+                """.formatted(id);
+    }
+
+    private static void aguardar(Duration duracao) throws IOException {
+        try {
+            Thread.sleep(duracao);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Servidor simulado interrompido", exception);
+        }
     }
 
     private RespostaIa gerar(SolicitacaoIa solicitacao) {
