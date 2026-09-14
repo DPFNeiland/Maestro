@@ -305,7 +305,10 @@ if (-not (Test-Path -LiteralPath backend/.env)) {
 }
 ```
 
-Edite `backend/.env` e configure `DB_USERNAME`, `DB_PASSWORD` e, se necessário, `DB_HOST`, `DB_PORT` e `DB_NAME`. Não sobrescreva um arquivo já configurado e não deixe a senha vazia.
+O exemplo já contém credenciais conhecidas e exclusivas para o ambiente Docker local. Revise
+`DB_HOST`, `DB_PORT` e `DB_NAME` caso use um PostgreSQL instalado na máquina. Não sobrescreva
+um arquivo já configurado e substitua todos os valores de exemplo antes de usar um ambiente
+compartilhado.
 
 Escolha uma das alternativas:
 
@@ -313,11 +316,21 @@ Escolha uma das alternativas:
 - **Docker Compose:** com o Docker ativo e o `.env` preenchido, execute na raiz:
 
 ```powershell
-docker compose --env-file backend/.env up -d postgres
+docker compose --env-file backend/.env up --build --detach
 docker compose --env-file backend/.env ps
 ```
 
-No Compose, aguarde o serviço ficar `healthy`. Se já houver um PostgreSQL local na porta escolhida, use outra porta para o container e ajuste `DB_PORT`, ou utilize apenas a instância local.
+O Compose completo constrói e inicia PostgreSQL, backend e frontend. Para validar health
+checks e migrations em uma única execução, use:
+
+```powershell
+pwsh ./scripts/environment/Test-Sprint2Environment.ps1
+```
+
+O procedimento reproduzível e o diagnóstico de conflitos estão em
+[Ambiente Docker reproduzível da Sprint 2](docs/operations/sprint2-docker-environment.md).
+Para iniciar somente o banco, acrescente `postgres` ao comando `up`. Se houver conflito de
+porta, configure `POSTGRES_PORT`, `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo local.
 
 O único local adotado para o arquivo é `backend/.env`. O backend encontra esse mesmo arquivo quando é iniciado pela raiz do repositório ou pelo diretório `backend`. Variáveis configuradas no sistema operacional ou na IDE têm precedência.
 
@@ -411,6 +424,16 @@ Base local: `http://127.0.0.1:8080`. As operações passam pela camada de servi�
 | `GET /api/v1/consumos-ia/{id}?empresaId=...` | Consultar um consumo na empresa informada. | `200 OK` com a mesma representação do POST. |
 | `GET /api/v1/consumos-ia?id=...&empresaId=...` | Alternativa para consultar chaves com caracteres reservados, codificados na URL. | `200 OK` com o registro. |
 | `GET /api/v1/consumos-ia?empresaId=...&inicio=...&fim=...&pagina=0&tamanho=20` | Listar consumos por empresa e período, com paginação. | `200 OK` com `itens`, `pagina`, `tamanho`, `totalElementos` e `totalPaginas`. |
+
+O fluxo vertical de importação CSV está disponível em `/api/v1/importacoes`. O upload
+cria um lote de staging rastreável; preview, confirmação, cancelamento, resultado e
+histórico respeitam o tenant do JWT. O contrato OpenAPI completo está em
+[`docs/api/importacoes.openapi.yaml`](docs/api/importacoes.openapi.yaml).
+
+Esta entrega é a primeira fatia vertical da ingestão extensível e processa
+`ai_usage_logs.csv`. Os outros 16 arquivos previstos no escopo do produto exigem adapters
+de formato próprios em incrementos posteriores; eles devem reutilizar o mesmo ciclo de
+staging e não estão sendo declarados como concluídos por esta entrega.
 
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
