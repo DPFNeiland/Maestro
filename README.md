@@ -305,7 +305,10 @@ if (-not (Test-Path -LiteralPath backend/.env)) {
 }
 ```
 
-Edite `backend/.env` e configure `DB_USERNAME`, `DB_PASSWORD` e, se necessário, `DB_HOST`, `DB_PORT` e `DB_NAME`. Não sobrescreva um arquivo já configurado e não deixe a senha vazia.
+O exemplo já contém credenciais conhecidas e exclusivas para o ambiente Docker local. Revise
+`DB_HOST`, `DB_PORT` e `DB_NAME` caso use um PostgreSQL instalado na máquina. Não sobrescreva
+um arquivo já configurado e substitua todos os valores de exemplo antes de usar um ambiente
+compartilhado.
 
 Escolha uma das alternativas:
 
@@ -313,11 +316,21 @@ Escolha uma das alternativas:
 - **Docker Compose:** com o Docker ativo e o `.env` preenchido, execute na raiz:
 
 ```powershell
-docker compose --env-file backend/.env up -d postgres
+docker compose --env-file backend/.env up --build --detach
 docker compose --env-file backend/.env ps
 ```
 
-No Compose, aguarde o serviço ficar `healthy`. Se já houver um PostgreSQL local na porta escolhida, use outra porta para o container e ajuste `DB_PORT`, ou utilize apenas a instância local.
+O Compose completo constrói e inicia PostgreSQL, backend e frontend. Para validar health
+checks e migrations em uma única execução, use:
+
+```powershell
+pwsh ./scripts/environment/Test-Sprint2Environment.ps1
+```
+
+O procedimento reproduzível e o diagnóstico de conflitos estão em
+[Ambiente Docker reproduzível da Sprint 2](docs/operations/sprint2-docker-environment.md).
+Para iniciar somente o banco, acrescente `postgres` ao comando `up`. Se houver conflito de
+porta, configure `POSTGRES_PORT`, `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo local.
 
 O único local adotado para o arquivo é `backend/.env`. O backend encontra esse mesmo arquivo quando é iniciado pela raiz do repositório ou pelo diretório `backend`. Variáveis configuradas no sistema operacional ou na IDE têm precedência.
 
