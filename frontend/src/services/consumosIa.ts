@@ -216,13 +216,6 @@ export function validarPeriodoConsulta(inicio: string, fim: string) {
 }
 
 export async function consultarConsumosIa(filtros: ConsultaConsumosIa, signal?: AbortSignal) {
-  if (!import.meta.env.DEV) {
-    throw new ApiError(
-      'A consulta de consumo só está disponível localmente até a implementação de JWT/RBAC.',
-      0,
-    );
-  }
-
   const params = new URLSearchParams({
     empresaId: filtros.empresaId,
     inicio: filtros.inicio,
