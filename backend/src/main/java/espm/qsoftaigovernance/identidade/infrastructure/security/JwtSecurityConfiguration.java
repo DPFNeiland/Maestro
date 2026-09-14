@@ -1,0 +1,136 @@
+package espm.qsoftaigovernance.identidade.infrastructure.security;
+
+import espm.qsoftaigovernance.identidade.application.PapelAcesso;
+import espm.qsoftaigovernance.identidade.application.spi.VerificadorSenha;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.SecurityFilterChain;
+
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.UUID;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(JwtProperties.class)
+public class JwtSecurityConfiguration {
+
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            JwtAuthenticationConverter jwtAuthenticationConverter
+    ) throws Exception {
+        http
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.POST, "/api/login", "/api/refresh", "/api/logout").permitAll()
+                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers("/api/v1/empresas/**")
+                        .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
+                        .requestMatchers(HttpMethod.GET, "/api/admin/authentication-events")
+                        .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
+                        .anyRequest().authenticated()
+                )
+                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(
+                        jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
+                ));
+        return http.build();
+    }
+
+    @Bean
+    JwtAuthenticationConverter jwtAuthenticationConverter() {
+        var authorities = new JwtGrantedAuthoritiesConverter();
+        authorities.setAuthoritiesClaimName("roles");
+        authorities.setAuthorityPrefix("ROLE_");
+        var converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(authorities);
+        return converter;
+    }
+
+    @Bean
+    SecretKey jwtSecretKey(JwtProperties properties) {
+        return new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    }
+
+    @Bean
+    JwtEncoder jwtEncoder(SecretKey secretKey) {
+        return NimbusJwtEncoder.withSecretKey(secretKey).algorithm(MacAlgorithm.HS256).build();
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder(SecretKey secretKey, JwtProperties properties) {
+        var decoder = NimbusJwtDecoder.withSecretKey(secretKey).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(properties.issuer()),
+                JwtSecurityConfiguration::validarClaimsObrigatorias
+        ));
+        return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult validarClaimsObrigatorias(Jwt jwt) {
+        var papeis = jwt.getClaimAsStringList("roles");
+        if (!"access".equals(jwt.getClaimAsString("token_use"))
+                || jwt.getSubject() == null || jwt.getSubject().isBlank()
+                || papeis == null || papeis.size() != 1 || papeis.getFirst() == null) {
+            return tokenInvalido();
+        }
+
+        final PapelAcesso papel;
+        try {
+            papel = PapelAcesso.valueOf(papeis.getFirst());
+        } catch (IllegalArgumentException exception) {
+            return tokenInvalido();
+        }
+
+        var empresaId = jwt.getClaimAsString("company_id");
+        var escopoValido = papel == PapelAcesso.PLATFORM_ADMIN
+                ? empresaId == null
+                : empresaId != null && !empresaId.isBlank();
+        return escopoValido ? OAuth2TokenValidatorResult.success() : tokenInvalido();
+    }
+
+    private static OAuth2TokenValidatorResult tokenInvalido() {
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "Claims obrigatórias do token são inválidas", null)
+        );
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    VerificadorSenha verificadorSenha(PasswordEncoder passwordEncoder) {
+        var hashFalso = passwordEncoder.encode(UUID.randomUUID().toString());
+        return (senha, hashOuNulo) -> passwordEncoder.matches(senha, hashOuNulo == null ? hashFalso : hashOuNulo);
+    }
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+}
