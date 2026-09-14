@@ -1,11 +1,12 @@
 package org.espm.consolidarcusto_finopsia.controller;
 
-import org.espm.consolidarcusto_finopsia.domain.CostParcel;
 import org.espm.consolidarcusto_finopsia.domain.ConsolidationResult;
+import org.espm.consolidarcusto_finopsia.domain.CostParcel;
 import org.espm.consolidarcusto_finopsia.service.CostConsolidationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -20,9 +21,12 @@ public class CostConsolidationController {
 
     @PostMapping("/consolidate")
     public ResponseEntity<ConsolidationResult> consolidateCosts(
-            @RequestParam String period,
+            @RequestHeader("X-Tenant-ID") String authenticatedTenant,
+            @RequestParam("period") String period,
+            @RequestParam(value = "expectedTotal", required = false) BigDecimal expectedTotal,
             @RequestBody List<CostParcel> parcels) {
-        ConsolidationResult result = service.consolidate(parcels, period);
+
+        ConsolidationResult result = service.consolidate(parcels, authenticatedTenant, period, expectedTotal);
         return ResponseEntity.ok(result);
     }
 }
