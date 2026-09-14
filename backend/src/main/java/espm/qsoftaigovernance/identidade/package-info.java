@@ -3,6 +3,6 @@
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Identidade e Acesso",
-        allowedDependencies = {}
+        allowedDependencies = {"organizacao::api"}
 )
 package espm.qsoftaigovernance.identidade;

@@ -13,6 +13,8 @@ public interface UsuarioAutenticacaoSpringDataRepository
 
     Optional<UsuarioAutenticacaoJpaEntity> findByEmailNormalizado(String emailNormalizado);
 
+    Optional<UsuarioAutenticacaoJpaEntity> findByIdAndEmpresaId(String id, String empresaId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT usuario FROM UsuarioAutenticacaoJpaEntity usuario WHERE usuario.emailNormalizado = :email")
     Optional<UsuarioAutenticacaoJpaEntity> buscarPorEmailParaAtualizacao(@Param("email") String emailNormalizado);
