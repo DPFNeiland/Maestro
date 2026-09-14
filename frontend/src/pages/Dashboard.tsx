@@ -30,8 +30,8 @@ export function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
-  const empresaDevId = import.meta.env.VITE_DEV_EMPRESA_ID?.trim() ?? '';
-  const integracaoDisponivel = import.meta.env.DEV && Boolean(empresaDevId);
+  const empresaId = import.meta.env.VITE_EMPRESA_ID?.trim() ?? '';
+  const integracaoDisponivel = Boolean(empresaId);
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -96,7 +96,7 @@ export function Dashboard() {
     }
 
     const filtros = {
-      empresaId: empresaDevId,
+      empresaId,
       inicio: normalizarDataHora(inicio),
       fim: normalizarDataHora(fim),
     };
@@ -121,9 +121,7 @@ export function Dashboard() {
 
         {!integracaoDisponivel ? (
           <p className="mt-8 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-            {import.meta.env.DEV
-              ? 'Configure VITE_DEV_EMPRESA_ID para habilitar a consulta local.'
-              : 'A consulta de consumo permanece desabilitada até a implementação de JWT/RBAC.'}
+            Configure VITE_EMPRESA_ID para habilitar a consulta local.
           </p>
         ) : (
           <form

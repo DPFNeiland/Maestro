@@ -43,7 +43,7 @@ function createDeferred<T>() {
 describe('Dashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.stubEnv('VITE_DEV_EMPRESA_ID', 'COMP-001');
+    vi.stubEnv('VITE_EMPRESA_ID', 'COMP-001');
   });
 
   afterEach(() => {
@@ -60,13 +60,13 @@ describe('Dashboard', () => {
     expect(consultar).not.toHaveBeenCalled();
   });
 
-  it('informa quando a empresa de desenvolvimento não está configurada', () => {
-    vi.stubEnv('VITE_DEV_EMPRESA_ID', '');
+  it('informa quando a empresa não está configurada', () => {
+    vi.stubEnv('VITE_EMPRESA_ID', '');
 
     render(<Dashboard />);
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Configure VITE_DEV_EMPRESA_ID para habilitar a consulta local.',
+      'Configure VITE_EMPRESA_ID para habilitar a consulta local.',
     );
     expect(screen.queryByRole('button', { name: 'Consultar' })).not.toBeInTheDocument();
   });

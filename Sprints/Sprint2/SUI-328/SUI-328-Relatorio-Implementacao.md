@@ -18,7 +18,7 @@ organizacional em `employees` e a credencial em `auth_users`.
 ## Decisões para evitar conflito com a lógica existente
 
 - O campo legado `employees.job_role` não foi removido nem renomeado.
-- A tabela normalizada `job_roles` foi adicionada pela migration V8.
+- A tabela normalizada `job_roles` foi adicionada pela migration V10.
 - O novo `employees.job_role_id` é opcional para que registros antigos continuem válidos.
 - Novos cadastros preenchem simultaneamente o vínculo normalizado e o nome textual legado.
 - A empresa de um colaborador permanece imutável; somente o vínculo com departamento e
@@ -51,7 +51,7 @@ organizacional em `employees` e a credencial em `auth_users`.
 
 ### Banco de dados
 
-- `V8__create_job_roles.sql`: cria `job_roles`, índices, unicidade por empresa e chave
+- `V10__create_job_roles.sql`: cria `job_roles`, índices, unicidade por empresa e chave
   estrangeira composta entre colaborador, empresa e cargo.
 - `employees.job_role_id`: nova coluna relacional e compatível com registros legados.
 - Testes de metamodelo JPA e schema PostgreSQL atualizados para considerar a nova entidade.
@@ -128,11 +128,11 @@ Suíte completa:
 & 'C:\apache-maven-3.9.12\bin\mvn.cmd' test
 ```
 
-Resultado: **281 testes, 0 falhas, 0 erros, 0 ignorados — BUILD SUCCESS**.
+Resultado após integração com a `main`: **288 testes, 0 falhas, 0 erros, 0 ignorados — BUILD SUCCESS**.
 
 O teste PostgreSQL dedicado não foi executado automaticamente nesta validação para não
 aplicar migrations em um banco local sem a seleção explícita de uma base descartável. O
-`PostgreSqlSchemaIT` foi atualizado para validar 23 tabelas, 8 migrations, a coluna
+`PostgreSqlSchemaIT` foi atualizado para validar 25 tabelas, 10 migrations, a coluna
 `job_role_id` e 23 entidades JPA quando a equipe executar esse perfil.
 
 ## Como reproduzir a validação automatizada
@@ -164,7 +164,7 @@ Para verificar regressões em todo o backend:
 mvn.cmd test
 ```
 
-O resultado de referência desta entrega é `Tests run: 281` e `BUILD SUCCESS`.
+O resultado de referência após integração com a `main` é `Tests run: 288` e `BUILD SUCCESS`.
 
 ## Roteiro de validação manual
 
@@ -173,7 +173,7 @@ Use uma base PostgreSQL de desenvolvimento ou teste, nunca produção.
 1. Configure `backend/.env` com banco, segredo JWT e credenciais do bootstrap:
    `AUTH_BOOTSTRAP_ADMIN_EMAIL` e `AUTH_BOOTSTRAP_ADMIN_PASSWORD`.
 2. Inicie o PostgreSQL e execute o backend com `mvn.cmd spring-boot:run` dentro de
-   `backend`. O Flyway deverá aplicar a migration V8.
+   `backend`. O Flyway deverá aplicar as migrations até a V10.
 3. Faça `POST /api/login` com o administrador global e copie `accessToken`.
 4. Envie o token como `Authorization: Bearer <token>` nas rotas administrativas.
 5. Cadastre, nesta ordem, empresa, departamento, cargo e usuário usando os exemplos do
@@ -186,7 +186,7 @@ Use uma base PostgreSQL de desenvolvimento ou teste, nunca produção.
 
 ## Arquivos principais para revisão
 
-- `backend/src/main/resources/db/migration/V8__create_job_roles.sql`
+- `backend/src/main/resources/db/migration/V10__create_job_roles.sql`
 - `backend/src/main/java/espm/qsoftaigovernance/organizacao/application/EstruturaOrganizacionalUseCase.java`
 - `backend/src/main/java/espm/qsoftaigovernance/organizacao/application/internal/EstruturaOrganizacionalService.java`
 - `backend/src/main/java/espm/qsoftaigovernance/organizacao/infrastructure/persistence/EstruturaOrganizacionalRepositoryJpa.java`

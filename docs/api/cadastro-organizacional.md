@@ -161,7 +161,7 @@ Os erros usam `application/problem+json` e uma propriedade `codigo`.
 
 ## Persistência e compatibilidade
 
-A migration `V8__create_job_roles.sql` cria a tabela normalizada `job_roles` e o vínculo
+A migration `V10__create_job_roles.sql` cria a tabela normalizada `job_roles` e o vínculo
 opcional `employees.job_role_id`. O campo textual legado `employees.job_role` foi
 preservado e continua preenchido. Assim, consultas e cargas antigas que ainda dependem
 dele não precisam ser alteradas imediatamente.
