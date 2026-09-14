@@ -4,14 +4,20 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record KpiCoverageResult(
+        String tenantId,
         String kpiName,
         String period,
+        String unit,
+        BigDecimal indicatorValue,
         BigDecimal coveragePercentage,
-        String confidenceTier, // HIGH, MEDIUM, LOW, INSUFFICIENT
-        boolean isConclusive,
+        String confidenceTier,
+        CoverageStatus status,
+        boolean conclusive,
         int expectedCount,
-        int observedCount,
+        Integer observedCount,
         LocalDate lastUpdateDate,
+        LocalDate referenceDate,
+        String source,
         String calculationRule,
-        boolean sourceDataMissing
-) {}
+        String ruleBands) {
+}
