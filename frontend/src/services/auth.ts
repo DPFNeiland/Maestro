@@ -25,8 +25,6 @@ interface AuthenticationOptionsResponse {
 export interface LoginRequest {
   email: string;
   password: string;
-  companyId: string;
-  roleId: string;
 }
 
 export interface LoginResponse {
@@ -34,6 +32,72 @@ export interface LoginResponse {
   accessToken?: string;
   user?: AuthenticatedUser;
   message?: string;
+}
+
+interface AccessTokenClaims {
+  sub?: unknown;
+  name?: unknown;
+  preferred_username?: unknown;
+  company_id?: unknown;
+  roles?: unknown;
+  exp?: unknown;
+}
+
+function decodeJwtClaims(token: string): AccessTokenClaims {
+  const encodedPayload = token.split('.')[1];
+  if (!encodedPayload) throw new Error('O token de acesso retornado é inválido.');
+
+  try {
+    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
+      .padEnd(Math.ceil(encodedPayload.length / 4) * 4, '=');
+    const bytes = atob(base64);
+    const json = decodeURIComponent(
+      Array.from(bytes, (character) => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`).join(''),
+    );
+    return JSON.parse(json) as AccessTokenClaims;
+  } catch {
+    throw new Error('O token de acesso retornado é inválido.');
+  }
+}
+
+/** Converte as claims atuais do backend para o contexto de navegação da UI. */
+export function userFromAccessToken(token: string): AuthenticatedUser {
+  const claims = decodeJwtClaims(token);
+  const roles = Array.isArray(claims.roles)
+    ? claims.roles.filter((role): role is string => typeof role === 'string')
+    : [];
+
+  if (typeof claims.sub !== 'string' || !claims.sub.trim()) {
+    throw new Error('O token de acesso não identifica o usuário.');
+  }
+
+  if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) {
+    throw new Error('O token de acesso retornado está expirado.');
+  }
+
+  const isPlatformAdmin = roles.includes('PLATFORM_ADMIN');
+  const isTenantUser = roles.includes('TENANT_USER');
+  if (!isPlatformAdmin && !isTenantUser) {
+    throw new Error('O perfil retornado pelo servidor ainda não é suportado.');
+  }
+
+  const companyId = typeof claims.company_id === 'string' ? claims.company_id.trim() : '';
+  if (!isPlatformAdmin && !companyId) {
+    throw new Error('O token de acesso não identifica a empresa do usuário.');
+  }
+
+  const claimName = typeof claims.name === 'string'
+    ? claims.name.trim()
+    : typeof claims.preferred_username === 'string'
+      ? claims.preferred_username.trim()
+      : '';
+
+  return {
+    id: claims.sub,
+    name: claimName || (isPlatformAdmin ? 'Administrador global' : 'Colaborador'),
+    role: isPlatformAdmin ? 'ADMIN' : 'COLLABORATOR',
+    company: isPlatformAdmin ? null : { id: companyId, name: companyId },
+  };
 }
 
 /**
@@ -45,7 +109,10 @@ export interface LoginResponse {
  */
 export function searchCompanies(query: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ query });
-  return apiRequest<AuthenticationOptionsResponse>(`/api/auth/companies?${params}`, { signal })
+  return apiRequest<AuthenticationOptionsResponse>(`/api/auth/companies?${params}`, {
+    signal,
+    authenticated: false,
+  })
     .then((response) => response.items);
 }
 
@@ -58,7 +125,10 @@ export function searchCompanies(query: string, signal?: AbortSignal) {
  */
 export function searchAccessProfiles(companyId: string, query: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ companyId, query });
-  return apiRequest<AuthenticationOptionsResponse>(`/api/auth/access-profiles?${params}`, { signal })
+  return apiRequest<AuthenticationOptionsResponse>(`/api/auth/access-profiles?${params}`, {
+    signal,
+    authenticated: false,
+  })
     .then((response) => response.items);
 }
 
@@ -67,5 +137,6 @@ export function login(request: LoginRequest) {
   return apiRequest<LoginResponse>('/api/login', {
     method: 'POST',
     body: JSON.stringify(request),
+    authenticated: false,
   });
 }
