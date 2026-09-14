@@ -30,11 +30,15 @@ public class ColaboradorJpaEntity {
     private EmpresaJpaEntity empresa;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "department_id", nullable = false, updatable = false)
+    @JoinColumn(name = "department_id", nullable = false)
     private DepartamentoJpaEntity departamento;
 
     @Column(name = "job_role", nullable = false, length = 150)
     private String cargo;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "job_role_id")
+    private CargoJpaEntity cargoReferencia;
 
     @Column(name = "seniority", nullable = false, length = 50)
     private String senioridade;
@@ -71,6 +75,27 @@ public class ColaboradorJpaEntity {
         this.ativo = ativo;
     }
 
+    public ColaboradorJpaEntity(
+            String id,
+            EmpresaJpaEntity empresa,
+            DepartamentoJpaEntity departamento,
+            CargoJpaEntity cargo,
+            String senioridade,
+            LocalDate dataContratacao,
+            String centroCusto,
+            boolean ativo
+    ) {
+        this.id = id;
+        this.empresa = empresa;
+        this.departamento = departamento;
+        this.cargoReferencia = cargo;
+        this.cargo = cargo.getNome();
+        this.senioridade = senioridade;
+        this.dataContratacao = dataContratacao;
+        this.centroCusto = centroCusto;
+        this.ativo = ativo;
+    }
+
     public String getId() {
         return id;
     }
@@ -87,6 +112,10 @@ public class ColaboradorJpaEntity {
         return cargo;
     }
 
+    public CargoJpaEntity getCargoReferencia() {
+        return cargoReferencia;
+    }
+
     public String getSenioridade() {
         return senioridade;
     }
@@ -101,5 +130,22 @@ public class ColaboradorJpaEntity {
 
     public boolean isAtivo() {
         return ativo;
+    }
+
+    public void atualizar(
+            DepartamentoJpaEntity departamento,
+            CargoJpaEntity cargo,
+            String senioridade,
+            LocalDate dataContratacao,
+            String centroCusto,
+            boolean ativo
+    ) {
+        this.departamento = departamento;
+        this.cargoReferencia = cargo;
+        this.cargo = cargo.getNome();
+        this.senioridade = senioridade;
+        this.dataContratacao = dataContratacao;
+        this.centroCusto = centroCusto;
+        this.ativo = ativo;
     }
 }
