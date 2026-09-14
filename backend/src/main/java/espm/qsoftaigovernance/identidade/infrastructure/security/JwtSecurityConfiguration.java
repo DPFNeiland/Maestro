@@ -48,6 +48,8 @@ public class JwtSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/api/login", "/api/refresh", "/api/logout").permitAll()
                         .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers("/api/v1/empresas/**")
+                        .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/admin/authentication-events")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .anyRequest().authenticated()

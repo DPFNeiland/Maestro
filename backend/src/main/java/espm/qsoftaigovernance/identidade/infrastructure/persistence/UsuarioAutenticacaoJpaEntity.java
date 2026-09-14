@@ -107,4 +107,13 @@ public class UsuarioAutenticacaoJpaEntity {
     public void limparProtecaoLogin() {
         atualizarProtecaoLogin(0, null, null);
     }
+
+    public void atualizarCadastro(String emailNormalizado, String senhaHash, boolean ativo, PapelAcesso papel) {
+        this.emailNormalizado = emailNormalizado;
+        if (senhaHash != null) {
+            this.senhaHash = senhaHash;
+        }
+        this.ativo = ativo;
+        this.papel = papel;
+    }
 }

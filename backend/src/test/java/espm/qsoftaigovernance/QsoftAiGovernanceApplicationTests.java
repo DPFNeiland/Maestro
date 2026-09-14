@@ -45,7 +45,7 @@ class QsoftAiGovernanceApplicationTests {
     @Test
     void restrictsDependenciesAccordingToTheArchitectureMatrix() {
         var expectedDependencies = Map.of(
-                "identidade", Set.<String>of(),
+                "identidade", Set.of("organizacao::api"),
                 "organizacao", Set.<String>of(),
                 "ingestao", Set.of("organizacao::api"),
                 "gatewayia", Set.of("identidade::api", "organizacao::api", "governanca::api"),

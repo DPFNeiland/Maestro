@@ -19,6 +19,7 @@ import espm.qsoftaigovernance.metricas.infrastructure.persistence.IssueJpaEntity
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.PullRequestJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.TreinamentoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.ColaboradorJpaEntity;
+import espm.qsoftaigovernance.organizacao.infrastructure.persistence.CargoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.DepartamentoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.EmpresaJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.ProjetoJpaEntity;
@@ -40,6 +41,7 @@ class JpaMappingTests {
     private static final Set<Class<?>> ENTIDADES_ESPERADAS = Set.of(
             EmpresaJpaEntity.class,
             DepartamentoJpaEntity.class,
+            CargoJpaEntity.class,
             ColaboradorJpaEntity.class,
             ProjetoJpaEntity.class,
             FerramentaIaJpaEntity.class,
