@@ -8,6 +8,7 @@ import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Status
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Persistência de staging e metadados dos lotes de importação. */
@@ -23,7 +24,10 @@ public interface LoteImportacaoRepository {
 
     PaginaLotes buscarHistorico(String empresaId, int pagina, int tamanho);
 
-    List<String> validarReferencias(RegistrarConsumoIaCommand comando);
+    Map<String, List<String>> validarReferencias(
+            String empresaId,
+            List<RegistrarConsumoIaCommand> comandos
+    );
 
     boolean transicionar(String empresaId, String loteId, StatusLote origem, StatusLote destino, Instant instante);
 }

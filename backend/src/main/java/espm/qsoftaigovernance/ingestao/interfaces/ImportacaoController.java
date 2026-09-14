@@ -36,7 +36,7 @@ public class ImportacaoController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.Lote> analisar(
+    public ResponseEntity<ImportacaoHttpDto.LoteResponse> analisar(
             @RequestParam("empresaId") String empresaId,
             @RequestPart("arquivo") MultipartFile arquivo,
             JwtAuthenticationToken autenticacao
@@ -48,11 +48,11 @@ public class ImportacaoController {
         var localizacao = UriComponentsBuilder.fromPath("/api/v1/importacoes/{loteId}")
                 .queryParam("empresaId", empresaId).buildAndExpand(lote.id()).encode().toUri();
         return ResponseEntity.created(localizacao)
-                .cacheControl(CacheControl.noStore()).body(lote);
+                .cacheControl(CacheControl.noStore()).body(ImportacaoHttpDto.lote(lote));
     }
 
     @GetMapping(value = "/{loteId}/preview", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.Preview> preview(
+    public ResponseEntity<ImportacaoHttpDto.PreviewResponse> preview(
             @PathVariable String loteId,
             @RequestParam String empresaId,
             @RequestParam(defaultValue = "0") int pagina,
@@ -60,42 +60,45 @@ public class ImportacaoController {
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(fluxo.consultarPreview(empresaId, loteId, pagina, tamanho));
+                .body(ImportacaoHttpDto.preview(fluxo.consultarPreview(empresaId, loteId, pagina, tamanho)));
     }
 
     @PostMapping(value = "/{loteId}/confirmacao", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.Lote> confirmar(
+    public ResponseEntity<ImportacaoHttpDto.LoteResponse> confirmar(
             @PathVariable String loteId, @RequestParam String empresaId
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(fluxo.confirmar(empresaId, loteId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ImportacaoHttpDto.lote(fluxo.confirmar(empresaId, loteId)));
     }
 
     @PostMapping(value = "/{loteId}/cancelamento", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.Lote> cancelar(
+    public ResponseEntity<ImportacaoHttpDto.LoteResponse> cancelar(
             @PathVariable String loteId, @RequestParam String empresaId
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(fluxo.cancelar(empresaId, loteId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ImportacaoHttpDto.lote(fluxo.cancelar(empresaId, loteId)));
     }
 
     @GetMapping(value = "/{loteId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.Lote> consultar(
+    public ResponseEntity<ImportacaoHttpDto.LoteResponse> consultar(
             @PathVariable String loteId, @RequestParam String empresaId
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(fluxo.consultar(empresaId, loteId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ImportacaoHttpDto.lote(fluxo.consultar(empresaId, loteId)));
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FluxoImportacaoUseCase.PaginaLotes> historico(
+    public ResponseEntity<ImportacaoHttpDto.PaginaLotesResponse> historico(
             @RequestParam String empresaId,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int tamanho
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(fluxo.consultarHistorico(empresaId, pagina, tamanho));
+                .body(ImportacaoHttpDto.pagina(fluxo.consultarHistorico(empresaId, pagina, tamanho)));
     }
 
     private static byte[] conteudo(MultipartFile arquivo) {
