@@ -60,7 +60,7 @@ Variáveis relevantes do Compose:
 | `BACKEND_PORT` | Não | `8080` | Porta HTTP do backend no host |
 | `FRONTEND_PORT` | Não | `5173` | Porta HTTP do frontend no host |
 | `VITE_API_URL` | Não | vazio | Mantém `/api` na mesma origem do frontend |
-| `VITE_DEV_EMPRESA_ID` | Não | vazio | Empresa exibida pela tela; o backend valida o mesmo tenant no JWT |
+| `VITE_EMPRESA_ID` | Não | vazio | Empresa exibida pela tela; o backend valida o mesmo tenant no JWT |
 | `OPENAI_API_KEY` | Não | vazio | Somente para chamada real ao provedor |
 
 As demais variáveis e valores seguros estão documentados em `backend/.env.example`.
@@ -184,6 +184,7 @@ docker compose --env-file backend/.env build --no-cache
 
 ## Rastreabilidade
 
-Este procedimento é o enabler técnico do ambiente reproduzível da Sprint 2. A execução do
-smoke test em uma máquina diferente constitui a evidência de reprodução por outro
-integrante; a aprovação continua sendo registrada no Jira/PR pela equipe.
+Este procedimento é o enabler técnico do ambiente reproduzível da Sprint 2. Uma execução
+bem-sucedida do workflow `Docker environment smoke` constitui evidência técnica de
+reprodução em um runner limpo e independente. A validação de outro integrante e a
+aprovação da equipe continuam sendo registradas no Jira/PR.

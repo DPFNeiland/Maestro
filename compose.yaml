@@ -69,7 +69,7 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: ${VITE_API_URL:-}
-        VITE_DEV_EMPRESA_ID: ${VITE_DEV_EMPRESA_ID:-}
+        VITE_EMPRESA_ID: ${VITE_EMPRESA_ID:-}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
     depends_on:
