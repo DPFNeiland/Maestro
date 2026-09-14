@@ -1,0 +1,41 @@
+{
+  "version": "v1",
+  "records": [
+    {
+      "tableName": "customer",
+      "fieldName": "email",
+      "category": "Contato",
+      "dataSubject": "Cliente",
+      "purpose": "Autenticação e comunicação transacional",
+      "necessary": true,
+      "retentionPolicy": "Enquanto houver relação contratual + 90 dias",
+      "presentInLogs": false,
+      "exported": false,
+      "risk": null
+    },
+    {
+      "tableName": "customer",
+      "fieldName": "phone",
+      "category": "Contato",
+      "dataSubject": "Cliente",
+      "purpose": "Comunicação transacional",
+      "necessary": true,
+      "retentionPolicy": "Enquanto houver relação contratual + 90 dias",
+      "presentInLogs": false,
+      "exported": false,
+      "risk": null
+    },
+    {
+      "tableName": "customer",
+      "fieldName": "document",
+      "category": "Identificação",
+      "dataSubject": "Cliente",
+      "purpose": "Validação cadastral e obrigações legais",
+      "necessary": true,
+      "retentionPolicy": "Prazos legais aplicáveis",
+      "presentInLogs": false,
+      "exported": true,
+      "risk": "Exportação controlada para integração homologada"
+    }
+  ]
+}
