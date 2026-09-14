@@ -47,7 +47,7 @@ class QsoftAiGovernanceApplicationTests {
         var expectedDependencies = Map.of(
                 "identidade", Set.<String>of(),
                 "organizacao", Set.<String>of(),
-                "ingestao", Set.of("organizacao::api"),
+                "ingestao", Set.of("organizacao::api", "identidade::api", "governanca::api"),
                 "gatewayia", Set.of("identidade::api", "organizacao::api", "governanca::api"),
                 "governanca", Set.of("identidade::api"),
                 "metricas", Set.of("organizacao::api"),
