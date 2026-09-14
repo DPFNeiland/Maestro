@@ -34,3 +34,7 @@ build/
 
 ### Configuração local e segredos ###
 **/.env
+
+### Backups locais e evidências operacionais não sanitizadas ###
+/artifacts/backups/
+/artifacts/backup-restore/

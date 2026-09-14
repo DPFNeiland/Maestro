@@ -4,6 +4,7 @@ import espm.qsoftaigovernance.governanca.application.ConsumoIaDetalhe;
 import espm.qsoftaigovernance.governanca.application.ConsumoIaInvalidoException;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
+import espm.qsoftaigovernance.governanca.application.ValidarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.application.spi.RegistroConsumoIaRepository;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIa;
 import espm.qsoftaigovernance.governanca.domain.RegistroConsumoIaId;
@@ -15,7 +16,7 @@ import java.util.Objects;
 
 /** Centraliza validação e gravação de um registro de consumo de IA. */
 @Service
-public class RegistrarConsumoIaService implements RegistrarConsumoIaUseCase {
+public class RegistrarConsumoIaService implements RegistrarConsumoIaUseCase, ValidarConsumoIaUseCase {
 
     private final RegistroConsumoIaRepository repository;
 
@@ -26,11 +27,16 @@ public class RegistrarConsumoIaService implements RegistrarConsumoIaUseCase {
     @Override
     @Transactional
     public ConsumoIaDetalhe registrar(RegistrarConsumoIaCommand comando) {
-        var registro = validar(comando);
+        var registro = validarComando(comando);
         return ConsumoIaDetalheMapper.mapear(repository.salvar(registro));
     }
 
-    private static RegistroConsumoIa validar(RegistrarConsumoIaCommand comando) {
+    @Override
+    public void validar(RegistrarConsumoIaCommand comando) {
+        validarComando(comando);
+    }
+
+    private static RegistroConsumoIa validarComando(RegistrarConsumoIaCommand comando) {
         if (comando == null) {
             throw new ConsumoIaInvalidoException("Os dados do consumo de IA são obrigatórios");
         }
