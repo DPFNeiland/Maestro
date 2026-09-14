@@ -1,0 +1,281 @@
+openapi: 3.1.0
+info:
+  title: MAESTRO - API de Importação
+  version: 1.0.0
+  description: >-
+    Fluxo autenticado de staging, preview, confirmação e cancelamento de lotes CSV.
+    O recorte do MVP aceita ai_usage_logs.csv em UTF-8, com até 5 MB e 10000 linhas.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/importacoes:
+    post:
+      summary: Envia e analisa um lote
+      operationId: analisarLote
+      parameters:
+        - $ref: '#/components/parameters/EmpresaId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo:
+                  type: string
+                  format: binary
+            encoding:
+              arquivo:
+                contentType: text/csv
+      responses:
+        '201':
+          description: Lote criado no staging; nenhum consumo final foi persistido.
+          headers:
+            Location:
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lote' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+        '413': { $ref: '#/components/responses/ArquivoMuitoGrande' }
+    get:
+      summary: Consulta o histórico de lotes do tenant
+      operationId: consultarHistoricoLotes
+      parameters:
+        - $ref: '#/components/parameters/EmpresaId'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/Tamanho'
+      responses:
+        '200':
+          description: Página de lotes do tenant autenticado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaLotes' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+  /api/v1/importacoes/{loteId}:
+    get:
+      summary: Consulta status e resultado consolidado do lote
+      operationId: consultarLote
+      parameters:
+        - $ref: '#/components/parameters/LoteId'
+        - $ref: '#/components/parameters/EmpresaId'
+      responses:
+        '200':
+          description: Estado atual e totais do lote.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lote' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+        '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+  /api/v1/importacoes/{loteId}/preview:
+    get:
+      summary: Consulta as linhas normalizadas no staging
+      operationId: consultarPreviewLote
+      parameters:
+        - $ref: '#/components/parameters/LoteId'
+        - $ref: '#/components/parameters/EmpresaId'
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/Tamanho'
+      responses:
+        '200':
+          description: Preview paginado; linhas inválidas contêm motivo sem o conteúdo bruto.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+        '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+  /api/v1/importacoes/{loteId}/confirmacao:
+    post:
+      summary: Confirma exatamente as linhas previamente validadas
+      operationId: confirmarLote
+      parameters:
+        - $ref: '#/components/parameters/LoteId'
+        - $ref: '#/components/parameters/EmpresaId'
+      responses:
+        '200':
+          description: Lote confirmado e carga final persistida atomicamente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lote' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+        '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '422': { $ref: '#/components/responses/LoteNaoConfirmavel' }
+  /api/v1/importacoes/{loteId}/cancelamento:
+    post:
+      summary: Cancela o lote sem persistir a carga final
+      operationId: cancelarLote
+      parameters:
+        - $ref: '#/components/parameters/LoteId'
+        - $ref: '#/components/parameters/EmpresaId'
+      responses:
+        '200':
+          description: Lote cancelado no staging.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lote' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/AcessoNegado' }
+        '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EmpresaId:
+      name: empresaId
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
+      description: Deve coincidir com o company_id do access token.
+    LoteId:
+      name: loteId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Pagina:
+      name: pagina
+      in: query
+      schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+    Tamanho:
+      name: tamanho
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    Lote:
+      type: object
+      required: [id, empresaId, nomeArquivo, sha256, status, totalLinhas,
+                 linhasValidas, linhasInvalidas, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        empresaId: { type: string }
+        nomeArquivo: { type: string }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        status:
+          type: string
+          enum: [PRONTO, COM_ERROS, CONFIRMADO, CANCELADO]
+        totalLinhas: { type: integer, minimum: 1 }
+        linhasValidas: { type: integer, minimum: 0 }
+        linhasInvalidas: { type: integer, minimum: 0 }
+        criadoEm: { type: string, format: date-time }
+        confirmadoEm: { type: [string, 'null'], format: date-time }
+        canceladoEm: { type: [string, 'null'], format: date-time }
+    LinhaPreview:
+      type: object
+      required: [numero, valida]
+      properties:
+        numero: { type: integer, minimum: 2 }
+        valida: { type: boolean }
+        erro: { type: [string, 'null'] }
+        dados:
+          anyOf:
+            - $ref: '#/components/schemas/ConsumoIa'
+            - type: 'null'
+    ConsumoIa:
+      type: object
+      required: [id, ocorridoEm, colaboradorId, empresaId, departamentoId,
+                 ferramentaId, modeloId, aplicacao, quantidadeRequisicoes,
+                 tokensEntrada, tokensSaida, status]
+      properties:
+        id: { type: string, maxLength: 64 }
+        ocorridoEm: { type: string, format: date-time }
+        colaboradorId: { type: string, maxLength: 64 }
+        empresaId: { type: string, maxLength: 64 }
+        departamentoId: { type: string, maxLength: 64 }
+        ferramentaId: { type: string, maxLength: 64 }
+        modeloId: { type: string, maxLength: 64 }
+        aplicacao: { type: string, maxLength: 150 }
+        quantidadeRequisicoes: { type: integer, minimum: 0 }
+        tokensEntrada: { type: integer, format: int64, minimum: 0 }
+        tokensSaida: { type: integer, format: int64, minimum: 0 }
+        latenciaMs: { type: [number, 'null'], minimum: 0 }
+        status: { type: string, enum: [success, error, rate_limited, timeout] }
+        projetoId: { type: [string, 'null'], maxLength: 64 }
+        centroCusto: { type: [string, 'null'], maxLength: 100 }
+    Preview:
+      type: object
+      required: [loteId, status, linhas, pagina, tamanho, totalElementos, totalPaginas]
+      properties:
+        loteId: { type: string, format: uuid }
+        status: { type: string, enum: [PRONTO, COM_ERROS, CONFIRMADO, CANCELADO] }
+        linhas:
+          type: array
+          items: { $ref: '#/components/schemas/LinhaPreview' }
+        pagina: { type: integer }
+        tamanho: { type: integer }
+        totalElementos: { type: integer, format: int64 }
+        totalPaginas: { type: integer }
+    PaginaLotes:
+      type: object
+      required: [itens, pagina, tamanho, totalElementos, totalPaginas]
+      properties:
+        itens:
+          type: array
+          items: { $ref: '#/components/schemas/Lote' }
+        pagina: { type: integer }
+        tamanho: { type: integer }
+        totalElementos: { type: integer, format: int64 }
+        totalPaginas: { type: integer }
+    Problema:
+      type: object
+      required: [type, title, status, detail, instance, codigo]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        codigo: { type: string }
+  responses:
+    RequisicaoInvalida:
+      description: Arquivo, cabeçalho, parâmetro ou paginação inválidos.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NaoAutenticado:
+      description: Access token ausente, expirado ou inválido.
+    AcessoNegado:
+      description: O tenant solicitado não pertence ao access token.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ArquivoMuitoGrande:
+      description: Arquivo acima de 5 MB ou 10000 linhas.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    LoteNaoEncontrado:
+      description: Lote inexistente no tenant autorizado.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    LoteNaoConfirmavel:
+      description: Lote com erros ou fora do estado PRONTO.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Conflito:
+      description: Estado concorrente ou dados de destino alterados após o preview.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+# Cabeçalho CSV aceito, em qualquer ordem:
+# usage_id,timestamp,employee_id,company_id,department_id,ai_tool_id,model_id,
+# application,request_count,input_tokens,output_tokens,latency_ms,request_status,
+# project_id,cost_center

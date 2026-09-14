@@ -425,6 +425,11 @@ Base local: `http://127.0.0.1:8080`. As operações passam pela camada de servi�
 | `GET /api/v1/consumos-ia?id=...&empresaId=...` | Alternativa para consultar chaves com caracteres reservados, codificados na URL. | `200 OK` com o registro. |
 | `GET /api/v1/consumos-ia?empresaId=...&inicio=...&fim=...&pagina=0&tamanho=20` | Listar consumos por empresa e período, com paginação. | `200 OK` com `itens`, `pagina`, `tamanho`, `totalElementos` e `totalPaginas`. |
 
+O fluxo vertical de importação CSV está disponível em `/api/v1/importacoes`. O upload
+cria um lote de staging rastreável; preview, confirmação, cancelamento, resultado e
+histórico respeitam o tenant do JWT. O contrato OpenAPI completo está em
+[`docs/api/importacoes.openapi.yaml`](docs/api/importacoes.openapi.yaml).
+
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
 POST e GET usam `application/json` e exigem `Authorization: Bearer <access-token>`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `401` para token ausente ou inválido, `403` para empresa fora do escopo, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
