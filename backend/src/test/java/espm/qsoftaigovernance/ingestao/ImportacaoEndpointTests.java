@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class ImportacaoEndpointTests {
 
+    private static final String CABECALHO = """
+            usage_id,timestamp,employee_id,company_id,department_id,ai_tool_id,model_id,application,request_count,input_tokens,output_tokens,latency_ms,request_status,project_id,cost_center""";
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
     private static final String SENHA = "senha-importacao-segura";
@@ -155,8 +157,38 @@ class ImportacaoEndpointTests {
 
         assertErro(get("/" + loteId, id("CB"), tokenA), 403);
         assertErro(get("/" + loteId, id("CB"), tokenB), 404);
+        assertErro(get("/" + loteId + "/preview", id("CB"), tokenB), 404);
         assertErro(acao(loteId, "confirmacao", id("CB"), tokenA), 403);
+        assertErro(acao(loteId, "cancelamento", id("CB"), tokenB), 404);
+        assertErro(get("", id("CB"), tokenA), 403);
+        assertThat(json.readTree(get("", id("CB"), tokenB).body()).get("totalElementos").asLong()).isZero();
         assertThat(quantidadeFinal()).isZero();
+    }
+
+    @Test
+    void conflitoDuranteConfirmacaoReverteTodaACargaEMantemLotePronto() throws Exception {
+        var primeiroUso = id("U6");
+        var usoEmConflito = id("U7");
+        var conteudo = CABECALHO + "\n" + linhaCsv(primeiroUso, id("CA"))
+                + "\n" + linhaCsv(usoEmConflito, id("CA")) + "\n";
+        var loteId = json.readTree(upload(conteudo, id("CA"), tokenA).body()).get("id").asString();
+
+        jdbc.update("""
+                INSERT INTO ai_usage_logs (
+                    usage_id, occurred_at, employee_id, company_id, department_id, ai_tool_id, model_id,
+                    application, request_count, input_tokens, output_tokens, latency_ms, request_status,
+                    project_id, cost_center
+                ) VALUES (?, TIMESTAMP '2026-09-02 10:15:00', ?, ?, ?, ?, ?,
+                          'Registro concorrente', 1, 1, 1, 1, 'success', ?, 'CC-1')
+                """, usoEmConflito, id("EA"), id("CA"), id("DA"), id("TA"), id("MA"), id("PA"));
+
+        assertErro(acao(loteId, "confirmacao", id("CA"), tokenA), 409);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ?", Integer.class, primeiroUso)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ?", Integer.class, usoEmConflito)).isOne();
+        assertThat(json.readTree(get("/" + loteId, id("CA"), tokenA).body()).get("status").asString())
+                .isEqualTo("PRONTO");
     }
 
     @Test
@@ -196,10 +228,12 @@ class ImportacaoEndpointTests {
     }
 
     private String csv(String usoId, String empresaId) {
-        return """
-                usage_id,timestamp,employee_id,company_id,department_id,ai_tool_id,model_id,application,request_count,input_tokens,output_tokens,latency_ms,request_status,project_id,cost_center
-                %s,2026-09-02 10:15:00,%s,%s,%s,%s,%s,"Editor, IA",1,120,80,250.125,success,%s,CC-1
-                """.formatted(usoId, id("EA"), empresaId, id("DA"), id("TA"), id("MA"), id("PA"));
+        return CABECALHO + "\n" + linhaCsv(usoId, empresaId) + "\n";
+    }
+
+    private String linhaCsv(String usoId, String empresaId) {
+        return "%s,2026-09-02 10:15:00,%s,%s,%s,%s,%s,\"Editor, IA\",1,120,80,250.125,success,%s,CC-1"
+                .formatted(usoId, id("EA"), empresaId, id("DA"), id("TA"), id("MA"), id("PA"));
     }
 
     private HttpResponse<String> upload(String csv, String empresaId, String token) throws Exception {

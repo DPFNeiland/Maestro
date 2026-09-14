@@ -430,6 +430,11 @@ cria um lote de staging rastreável; preview, confirmação, cancelamento, resul
 histórico respeitam o tenant do JWT. O contrato OpenAPI completo está em
 [`docs/api/importacoes.openapi.yaml`](docs/api/importacoes.openapi.yaml).
 
+Esta entrega é a primeira fatia vertical da ingestão extensível e processa
+`ai_usage_logs.csv`. Os outros 16 arquivos previstos no escopo do produto exigem adapters
+de formato próprios em incrementos posteriores; eles devem reutilizar o mesmo ciclo de
+staging e não estão sendo declarados como concluídos por esta entrega.
+
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
 POST e GET usam `application/json` e exigem `Authorization: Bearer <access-token>`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `401` para token ausente ou inválido, `403` para empresa fora do escopo, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.

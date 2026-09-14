@@ -14,7 +14,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.CANCELADO;
@@ -63,7 +65,10 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
                     "O arquivo deve possuir no máximo 10000 linhas de dados.");
         }
 
-        var linhasValidadas = linhas.stream().map(this::validarReferencias).toList();
+        var referenciasInvalidas = validarReferenciasEmLote(comando.empresaId(), linhas);
+        var linhasValidadas = linhas.stream()
+                .map(linha -> aplicarErrosDeReferencia(linha, referenciasInvalidas))
+                .toList();
         var validas = (int) linhasValidadas.stream().filter(Linha::valida).count();
         var agora = clock.instant();
         var lote = new Lote(
@@ -148,11 +153,19 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
         return repository.buscarHistorico(empresaId, pagina, tamanho);
     }
 
-    private Linha validarReferencias(Linha linha) {
+    private Map<String, List<String>> validarReferenciasEmLote(String empresaId, List<Linha> linhas) {
+        var comandos = linhas.stream()
+                .filter(Linha::valida)
+                .map(Linha::dados)
+                .toList();
+        return comandos.isEmpty() ? Map.of() : repository.validarReferencias(empresaId, comandos);
+    }
+
+    private static Linha aplicarErrosDeReferencia(Linha linha, Map<String, List<String>> errosPorUso) {
         if (!linha.valida()) {
             return linha;
         }
-        var erros = repository.validarReferencias(linha.dados());
+        var erros = errosPorUso.getOrDefault(linha.dados().id(), List.of());
         return erros.isEmpty() ? linha : new Linha(linha.numero(), false, String.join(" ", erros), null);
     }
 
