@@ -1,3 +1,8 @@
+/**
+ * Layout exclusivo das telas públicas de autenticação.
+ * Recebe a tela concreta como `children` e fornece a composição visual em
+ * duas áreas: identidade da marca e conteúdo do formulário.
+ */
 import type { PropsWithChildren } from 'react';
 
 export function AuthLayout({ children }: PropsWithChildren) {

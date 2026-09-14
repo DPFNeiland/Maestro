@@ -3,6 +3,6 @@
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Ingestão de Dados",
-        allowedDependencies = "organizacao::api"
+        allowedDependencies = {"organizacao::api", "identidade::api", "governanca::api"}
 )
 package espm.qsoftaigovernance.ingestao;

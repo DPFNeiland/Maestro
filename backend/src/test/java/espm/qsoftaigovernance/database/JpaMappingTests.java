@@ -1,5 +1,8 @@
 package espm.qsoftaigovernance.database;
 
+import espm.qsoftaigovernance.identidade.infrastructure.persistence.RefreshTokenJpaEntity;
+import espm.qsoftaigovernance.identidade.infrastructure.persistence.UsuarioAutenticacaoJpaEntity;
+import espm.qsoftaigovernance.identidade.infrastructure.persistence.EventoAutenticacaoJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.DepartamentoFerramentaAprovadaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.EventoSegurancaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.FaturamentoIaJpaEntity;
@@ -9,12 +12,14 @@ import espm.qsoftaigovernance.governanca.infrastructure.persistence.LicencaIaJpa
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.ModeloIaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.OrcamentoIaJpaEntity;
 import espm.qsoftaigovernance.governanca.infrastructure.persistence.RegistroUsoIaJpaEntity;
+import espm.qsoftaigovernance.gatewayia.infrastructure.persistence.MetadadoUsoIaJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.BuildJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.DeploymentJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.IssueJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.PullRequestJpaEntity;
 import espm.qsoftaigovernance.metricas.infrastructure.persistence.TreinamentoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.ColaboradorJpaEntity;
+import espm.qsoftaigovernance.organizacao.infrastructure.persistence.CargoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.DepartamentoJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.EmpresaJpaEntity;
 import espm.qsoftaigovernance.organizacao.infrastructure.persistence.ProjetoJpaEntity;
@@ -36,6 +41,7 @@ class JpaMappingTests {
     private static final Set<Class<?>> ENTIDADES_ESPERADAS = Set.of(
             EmpresaJpaEntity.class,
             DepartamentoJpaEntity.class,
+            CargoJpaEntity.class,
             ColaboradorJpaEntity.class,
             ProjetoJpaEntity.class,
             FerramentaIaJpaEntity.class,
@@ -51,7 +57,11 @@ class JpaMappingTests {
             DeploymentJpaEntity.class,
             IssueJpaEntity.class,
             PullRequestJpaEntity.class,
-            TreinamentoJpaEntity.class
+            TreinamentoJpaEntity.class,
+            UsuarioAutenticacaoJpaEntity.class,
+            RefreshTokenJpaEntity.class,
+            EventoAutenticacaoJpaEntity.class,
+            MetadadoUsoIaJpaEntity.class
     );
 
     @Autowired
