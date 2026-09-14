@@ -1,15 +1,16 @@
-import { Eye, EyeOff, LoaderCircle } from 'lucide-react'; // mostra ou oculta as senhas, indica carregamento... UX
+/**
+ * Formulário de entrada da aplicação.
+ * Coordena validação, login real e gravação da sessão global.
+ */
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { apiRequest, ApiError } from '../../services/api';
+import { useNavigate } from 'react-router-dom';
+import { login, userFromAccessToken } from '../../services/auth';
+import { ApiError } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import { dashboardPathByRole } from '../../types/auth';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-
-interface LoginResponse {
-  token?: string;
-  accessToken?: string;
-  message?: string;
-}
 
 interface FormErrors {
   email?: string;
@@ -17,16 +18,18 @@ interface FormErrors {
 }
 
 export function LoginForm() {
-  // estados do formulário de login
-  const setToken = useAuthStore((state) => state.setToken);
-  const [email, setEmail] = useState(''); //email como string
+  const setSession = useAuthStore((state) => state.setSession);
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false); //senha visível ou não
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    // A validação acontece no cliente para dar resposta imediata, mas o
+    // backend continua responsável por validar e autorizar o login.
     event.preventDefault(); 
     setError(null);
 
@@ -50,24 +53,23 @@ export function LoginForm() {
     }
 
     setIsSubmitting(true);
-    // esse é p enviar os dados do formulário para o endpoint de login, e lidar com a resposta, incluindo erros e armazenamento do token de autenticação.
-
     try {
-      const payload = await apiRequest<LoginResponse>('/api/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: normalizedEmail, password }),
+      const payload = await login({
+        email: normalizedEmail,
+        password,
       });
 
       const token = payload.token ?? payload.accessToken;
-      //  o token é aquilo que o servidor envia de volta para o cliente após uma autenticação bem-sucedida, e é usado para autorizar futuras requisições do cliente ao servidor. -> são as infos guardadas p saber se o usuário está logado ou não, e se ele tem permissão p acessar certas rotas ou recursos da aplicação.
-      if (!token) {
+      if (typeof token !== 'string' || !token.trim()) {
         throw new Error('A resposta de autenticação não contém um token de acesso.');
       }
 
-      setToken(token);
-      // Temporário: o dashboard ainda é o protótipo HTML fornecido para o MVP.
-      // A navegação por papel será conectada quando os dashboards forem migrados para React.
-      window.location.href = '/ProjetoIntegradoIV.html';
+      const normalizedToken = token.trim();
+      // A resposta futura pode trazer o usuário pronto. No contrato atual, o
+      // contexto mínimo vem nas claims do access token.
+      const user = payload.user ?? userFromAccessToken(normalizedToken);
+      setSession(normalizedToken, user);
+      navigate(dashboardPathByRole[user.role], { replace: true });
     } catch (caughtError) {
       setError(
         caughtError instanceof ApiError && caughtError.status === 401

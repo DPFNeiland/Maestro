@@ -1,0 +1,233 @@
+package espm.qsoftaigovernance.ingestao.application.internal;
+
+import espm.qsoftaigovernance.governanca.application.ConsumoIaDuplicadoException;
+import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalidaException;
+import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
+import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase;
+import espm.qsoftaigovernance.ingestao.application.ImportacaoException;
+import espm.qsoftaigovernance.ingestao.application.spi.ArquivoConsumoIaParser;
+import espm.qsoftaigovernance.ingestao.application.spi.LoteImportacaoRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.CANCELADO;
+import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.COM_ERROS;
+import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.CONFIRMADO;
+import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.PRONTO;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.ARQUIVO_MUITO_GRANDE;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.CONFLITO_NA_CONFIRMACAO;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.LOTE_NAO_CANCELAVEL;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.LOTE_NAO_CONFIRMAVEL;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.LOTE_NAO_ENCONTRADO;
+import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.REQUISICAO_INVALIDA;
+
+/** Orquestra staging e confirmação transacional sem reprocessar o arquivo original. */
+@Service
+public class FluxoImportacaoService implements FluxoImportacaoUseCase {
+
+    private static final int TAMANHO_MAXIMO_ARQUIVO = 5 * 1024 * 1024;
+    private static final int MAXIMO_LINHAS = 10_000;
+
+    private final ArquivoConsumoIaParser parser;
+    private final LoteImportacaoRepository repository;
+    private final RegistrarConsumoIaUseCase registrarConsumo;
+    private final Clock clock;
+
+    public FluxoImportacaoService(
+            ArquivoConsumoIaParser parser,
+            LoteImportacaoRepository repository,
+            RegistrarConsumoIaUseCase registrarConsumo,
+            Clock clock
+    ) {
+        this.parser = parser;
+        this.repository = repository;
+        this.registrarConsumo = registrarConsumo;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public Lote analisar(AnalisarArquivoCommand comando) {
+        validarUpload(comando);
+        var nomeArquivo = nomeSeguro(comando.nomeArquivo());
+        var linhas = parser.analisar(comando.conteudo(), comando.empresaId());
+        if (linhas.size() > MAXIMO_LINHAS) {
+            throw new ImportacaoException(ARQUIVO_MUITO_GRANDE,
+                    "O arquivo deve possuir no máximo 10000 linhas de dados.");
+        }
+
+        var referenciasInvalidas = validarReferenciasEmLote(comando.empresaId(), linhas);
+        var linhasValidadas = linhas.stream()
+                .map(linha -> aplicarErrosDeReferencia(linha, referenciasInvalidas))
+                .toList();
+        var validas = (int) linhasValidadas.stream().filter(Linha::valida).count();
+        var agora = clock.instant();
+        var lote = new Lote(
+                UUID.randomUUID().toString(), comando.empresaId(), nomeArquivo,
+                sha256(comando.conteudo()), validas == linhasValidadas.size() ? PRONTO : COM_ERROS,
+                linhasValidadas.size(), validas, linhasValidadas.size() - validas,
+                agora, null, null
+        );
+        repository.salvar(lote, comando.usuarioId(), linhasValidadas);
+        return lote;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Preview consultarPreview(String empresaId, String loteId, int pagina, int tamanho) {
+        validarPaginacao(pagina, tamanho);
+        var lote = obter(empresaId, loteId);
+        return new Preview(
+                lote.id(), lote.status(), repository.buscarLinhas(empresaId, loteId, pagina, tamanho),
+                pagina, tamanho, lote.totalLinhas(), totalPaginas(lote.totalLinhas(), tamanho)
+        );
+    }
+
+    @Override
+    @Transactional
+    public Lote confirmar(String empresaId, String loteId) {
+        var lote = obter(empresaId, loteId);
+        if (lote.status() == COM_ERROS) {
+            throw new ImportacaoException(LOTE_NAO_CONFIRMAVEL,
+                    "O lote possui linhas inválidas e não pode ser confirmado.");
+        }
+        if (lote.status() != PRONTO) {
+            throw new ImportacaoException(LOTE_NAO_CONFIRMAVEL,
+                    "O lote não está disponível para confirmação.");
+        }
+        var agora = clock.instant();
+        if (!repository.transicionar(empresaId, loteId, PRONTO, CONFIRMADO, agora)) {
+            throw new ImportacaoException(LOTE_NAO_CONFIRMAVEL,
+                    "O lote foi alterado por outra operação e não pode ser confirmado.");
+        }
+        try {
+            repository.buscarLinhasValidas(empresaId, loteId).forEach(registrarConsumo::registrar);
+        } catch (ConsumoIaDuplicadoException | ReferenciaConsumoIaInvalidaException exception) {
+            throw new ImportacaoException(CONFLITO_NA_CONFIRMACAO,
+                    "O lote não pôde ser confirmado porque os dados de destino foram alterados.");
+        }
+        return new Lote(
+                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.sha256(), CONFIRMADO,
+                lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(), agora, null
+        );
+    }
+
+    @Override
+    @Transactional
+    public Lote cancelar(String empresaId, String loteId) {
+        var lote = obter(empresaId, loteId);
+        if (lote.status() == CONFIRMADO || lote.status() == CANCELADO) {
+            throw new ImportacaoException(LOTE_NAO_CANCELAVEL,
+                    "O lote não está disponível para cancelamento.");
+        }
+        var agora = clock.instant();
+        if (!repository.transicionar(empresaId, loteId, lote.status(), CANCELADO, agora)) {
+            throw new ImportacaoException(LOTE_NAO_CANCELAVEL,
+                    "O lote foi alterado por outra operação e não pode ser cancelado.");
+        }
+        return new Lote(
+                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.sha256(), CANCELADO,
+                lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(), null, agora
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Lote consultar(String empresaId, String loteId) {
+        return obter(empresaId, loteId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaginaLotes consultarHistorico(String empresaId, int pagina, int tamanho) {
+        validarPaginacao(pagina, tamanho);
+        return repository.buscarHistorico(empresaId, pagina, tamanho);
+    }
+
+    private Map<String, List<String>> validarReferenciasEmLote(String empresaId, List<Linha> linhas) {
+        var comandos = linhas.stream()
+                .filter(Linha::valida)
+                .map(Linha::dados)
+                .toList();
+        return comandos.isEmpty() ? Map.of() : repository.validarReferencias(empresaId, comandos);
+    }
+
+    private static Linha aplicarErrosDeReferencia(Linha linha, Map<String, List<String>> errosPorUso) {
+        if (!linha.valida()) {
+            return linha;
+        }
+        var erros = errosPorUso.getOrDefault(linha.dados().id(), List.of());
+        return erros.isEmpty() ? linha : new Linha(linha.numero(), false, String.join(" ", erros), null);
+    }
+
+    private Lote obter(String empresaId, String loteId) {
+        validarIdentificador(empresaId, "empresaId", 64);
+        validarIdentificador(loteId, "loteId", 36);
+        return repository.buscar(empresaId, loteId)
+                .orElseThrow(() -> new ImportacaoException(LOTE_NAO_ENCONTRADO,
+                        "O lote de importação não foi encontrado."));
+    }
+
+    private static void validarUpload(AnalisarArquivoCommand comando) {
+        if (comando == null) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA, "Os dados do upload são obrigatórios.");
+        }
+        validarIdentificador(comando.empresaId(), "empresaId", 64);
+        validarIdentificador(comando.usuarioId(), "usuário autenticado", 64);
+        if (comando.conteudo() == null || comando.conteudo().length == 0) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA, "O arquivo CSV é obrigatório e não pode estar vazio.");
+        }
+        if (comando.conteudo().length > TAMANHO_MAXIMO_ARQUIVO) {
+            throw new ImportacaoException(ARQUIVO_MUITO_GRANDE, "O arquivo CSV deve possuir no máximo 5 MB.");
+        }
+    }
+
+    private static String nomeSeguro(String nome) {
+        if (nome == null || nome.isBlank()) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA, "O nome do arquivo CSV é obrigatório.");
+        }
+        var normalizado = nome.replace('\\', '/');
+        normalizado = normalizado.substring(normalizado.lastIndexOf('/') + 1).trim();
+        if (normalizado.isEmpty() || normalizado.length() > 255
+                || normalizado.chars().anyMatch(Character::isISOControl)
+                || !normalizado.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA,
+                    "O arquivo deve possuir nome válido e extensão .csv.");
+        }
+        return normalizado;
+    }
+
+    private static void validarPaginacao(int pagina, int tamanho) {
+        if (pagina < 0 || pagina > 1_000_000 || tamanho < 1 || tamanho > 100) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA,
+                    "A página deve estar entre 0 e 1000000 e o tamanho entre 1 e 100.");
+        }
+    }
+
+    private static void validarIdentificador(String valor, String campo, int tamanhoMaximo) {
+        if (valor == null || valor.isBlank() || valor.length() > tamanhoMaximo || valor.indexOf('\0') >= 0) {
+            throw new ImportacaoException(REQUISICAO_INVALIDA, "O parâmetro " + campo + " é inválido.");
+        }
+    }
+
+    private static String sha256(byte[] conteudo) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(conteudo));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 indisponível", exception);
+        }
+    }
+
+    private static int totalPaginas(long total, int tamanho) {
+        return (int) ((total + tamanho - 1) / tamanho);
+    }
+}

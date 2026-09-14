@@ -55,4 +55,11 @@ public class EmpresaJpaEntity {
     public Integer getQuantidadeColaboradores() {
         return quantidadeColaboradores;
     }
+
+    public void atualizar(String nome, String setor, String porte, Integer quantidadeColaboradores) {
+        this.nome = nome;
+        this.setor = setor;
+        this.porte = porte;
+        this.quantidadeColaboradores = quantidadeColaboradores;
+    }
 }
