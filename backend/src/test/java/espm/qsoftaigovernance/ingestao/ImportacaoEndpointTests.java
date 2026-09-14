@@ -1,0 +1,303 @@
+package espm.qsoftaigovernance.ingestao;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=jdbc:h2:mem:qsoft_importacao_http;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
+        "server.address=127.0.0.1"
+})
+@ActiveProfiles("test")
+class ImportacaoEndpointTests {
+
+    private static final String CABECALHO = """
+            usage_id,timestamp,employee_id,company_id,department_id,ai_tool_id,model_id,application,request_count,input_tokens,output_tokens,latency_ms,request_status,project_id,cost_center""";
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10)).build();
+    private static final String SENHA = "senha-importacao-segura";
+
+    @Value("${local.server.port}")
+    private int porta;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JsonMapper json;
+
+    private String prefixo;
+    private String tokenA;
+    private String tokenB;
+
+    @BeforeEach
+    void preparar() throws Exception {
+        prefixo = "IMP-" + UUID.randomUUID().toString().substring(0, 8);
+        for (var grupo : new String[]{"A", "B"}) {
+            jdbc.update("INSERT INTO companies VALUES (?, ?, 'Tecnologia', 'Pequena', 1)",
+                    id("C" + grupo), "Empresa " + grupo + " " + prefixo);
+            jdbc.update("INSERT INTO departments VALUES (?, ?, ?)",
+                    id("D" + grupo), id("C" + grupo), "Engenharia " + grupo);
+            jdbc.update("""
+                    INSERT INTO employees (employee_id, company_id, department_id, job_role, seniority,
+                                           hire_date, cost_center, active)
+                    VALUES (?, ?, ?, 'Desenvolvedor', 'Pleno', DATE '2026-01-01', 'CC-1', TRUE)
+                    """, id("E" + grupo), id("C" + grupo), id("D" + grupo));
+            jdbc.update("""
+                    INSERT INTO projects (project_id, company_id, project_name, project_type, start_date, status)
+                    VALUES (?, ?, 'Projeto importação', 'Software', DATE '2026-01-01', 'Ativo')
+                    """, id("P" + grupo), id("C" + grupo));
+            jdbc.update("""
+                    INSERT INTO ai_tools (ai_tool_id, tool_name, provider, tool_category, licensing_type)
+                    VALUES (?, ?, 'Provedor', 'Assistente', 'Consumo (Pay-as-you-go)')
+                    """, id("T" + grupo), "Ferramenta " + grupo + " " + prefixo);
+            jdbc.update("""
+                    INSERT INTO ai_models (model_id, ai_tool_id, model_name, model_family)
+                    VALUES (?, ?, 'Modelo', 'Família')
+                    """, id("M" + grupo), id("T" + grupo));
+            jdbc.update("""
+                    INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash, active)
+                    VALUES (?, ?, ?, ?, TRUE)
+                    """, id("E" + grupo), id("C" + grupo), email(grupo), passwordEncoder.encode(SENHA));
+        }
+        tokenA = autenticar("A");
+        tokenB = autenticar("B");
+    }
+
+    @AfterEach
+    void limpar() {
+        jdbc.update("DELETE FROM import_batches WHERE company_id IN (?, ?)", id("CA"), id("CB"));
+        jdbc.update("DELETE FROM ai_usage_logs WHERE company_id IN (?, ?)", id("CA"), id("CB"));
+        for (var grupo : new String[]{"A", "B"}) {
+            jdbc.update("DELETE FROM authentication_login_events WHERE email_normalized = ?", email(grupo));
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", id("E" + grupo));
+            jdbc.update("DELETE FROM auth_users WHERE user_id = ?", id("E" + grupo));
+            jdbc.update("DELETE FROM ai_models WHERE model_id = ?", id("M" + grupo));
+            jdbc.update("DELETE FROM ai_tools WHERE ai_tool_id = ?", id("T" + grupo));
+            jdbc.update("DELETE FROM projects WHERE project_id = ?", id("P" + grupo));
+            jdbc.update("DELETE FROM employees WHERE employee_id = ?", id("E" + grupo));
+            jdbc.update("DELETE FROM departments WHERE department_id = ?", id("D" + grupo));
+            jdbc.update("DELETE FROM companies WHERE company_id = ?", id("C" + grupo));
+        }
+    }
+
+    @Test
+    void uploadPreviewConfirmacaoResultadoEHistoricoPreservamOLoteValidado() throws Exception {
+        var upload = upload(csv(id("U1"), id("CA")), id("CA"), tokenA);
+        assertThat(upload.statusCode()).isEqualTo(201);
+        assertThat(upload.headers().firstValue("Location").orElseThrow()).contains("/api/v1/importacoes/");
+        var lote = json.readTree(upload.body());
+        var loteId = lote.get("id").asString();
+        assertThat(lote.get("status").asString()).isEqualTo("PRONTO");
+        assertThat(lote.get("totalLinhas").asInt()).isOne();
+        assertThat(quantidadeFinal()).isZero();
+
+        var preview = get("/" + loteId + "/preview", id("CA"), tokenA);
+        assertThat(preview.statusCode()).isEqualTo(200);
+        var linha = json.readTree(preview.body()).get("linhas").get(0);
+        assertThat(linha.get("valida").asBoolean()).isTrue();
+        assertThat(linha.get("dados").get("id").asString()).isEqualTo(id("U1"));
+        assertThat(linha.get("dados").get("aplicacao").asString()).isEqualTo("Editor, IA");
+        assertThat(quantidadeFinal()).isZero();
+
+        var confirmacao = acao(loteId, "confirmacao", id("CA"), tokenA);
+        assertThat(confirmacao.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(confirmacao.body()).get("status").asString()).isEqualTo("CONFIRMADO");
+        assertThat(quantidadeFinal()).isOne();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ? AND application = ?",
+                Integer.class, id("U1"), "Editor, IA")).isOne();
+
+        var resultado = get("/" + loteId, id("CA"), tokenA);
+        assertThat(json.readTree(resultado.body()).get("status").asString()).isEqualTo("CONFIRMADO");
+        var historico = get("", id("CA"), tokenA);
+        assertThat(json.readTree(historico.body()).get("totalElementos").asLong()).isOne();
+        assertErro(acao(loteId, "confirmacao", id("CA"), tokenA), 422);
+        assertThat(quantidadeFinal()).isOne();
+    }
+
+    @Test
+    void cancelamentoNaoPersisteCargaFinal() throws Exception {
+        var loteId = json.readTree(upload(csv(id("U2"), id("CA")), id("CA"), tokenA).body())
+                .get("id").asString();
+
+        var cancelamento = acao(loteId, "cancelamento", id("CA"), tokenA);
+        assertThat(cancelamento.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(cancelamento.body()).get("status").asString()).isEqualTo("CANCELADO");
+        assertThat(quantidadeFinal()).isZero();
+        assertErro(acao(loteId, "confirmacao", id("CA"), tokenA), 422);
+        assertThat(quantidadeFinal()).isZero();
+    }
+
+    @Test
+    void tenantNaoAcessaLoteDeOutraEmpresa() throws Exception {
+        var loteId = json.readTree(upload(csv(id("U3"), id("CA")), id("CA"), tokenA).body())
+                .get("id").asString();
+
+        assertErro(get("/" + loteId, id("CB"), tokenA), 403);
+        assertErro(get("/" + loteId, id("CB"), tokenB), 404);
+        assertErro(get("/" + loteId + "/preview", id("CB"), tokenB), 404);
+        assertErro(acao(loteId, "confirmacao", id("CB"), tokenA), 403);
+        assertErro(acao(loteId, "cancelamento", id("CB"), tokenB), 404);
+        assertErro(get("", id("CB"), tokenA), 403);
+        assertThat(json.readTree(get("", id("CB"), tokenB).body()).get("totalElementos").asLong()).isZero();
+        assertThat(quantidadeFinal()).isZero();
+    }
+
+    @Test
+    void conflitoDuranteConfirmacaoReverteTodaACargaEMantemLotePronto() throws Exception {
+        var primeiroUso = id("U6");
+        var usoEmConflito = id("U7");
+        var conteudo = CABECALHO + "\n" + linhaCsv(primeiroUso, id("CA"))
+                + "\n" + linhaCsv(usoEmConflito, id("CA")) + "\n";
+        var loteId = json.readTree(upload(conteudo, id("CA"), tokenA).body()).get("id").asString();
+
+        jdbc.update("""
+                INSERT INTO ai_usage_logs (
+                    usage_id, occurred_at, employee_id, company_id, department_id, ai_tool_id, model_id,
+                    application, request_count, input_tokens, output_tokens, latency_ms, request_status,
+                    project_id, cost_center
+                ) VALUES (?, TIMESTAMP '2026-09-02 10:15:00', ?, ?, ?, ?, ?,
+                          'Registro concorrente', 1, 1, 1, 1, 'success', ?, 'CC-1')
+                """, usoEmConflito, id("EA"), id("CA"), id("DA"), id("TA"), id("MA"), id("PA"));
+
+        assertErro(acao(loteId, "confirmacao", id("CA"), tokenA), 409);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ?", Integer.class, primeiroUso)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ai_usage_logs WHERE usage_id = ?", Integer.class, usoEmConflito)).isOne();
+        assertThat(json.readTree(get("/" + loteId, id("CA"), tokenA).body()).get("status").asString())
+                .isEqualTo("PRONTO");
+    }
+
+    @Test
+    void loteComErroPermaneceNoStagingENaoExpoeConteudoNoErroHttp() throws Exception {
+        var csv = csv(id("U4"), id("CB")) + "SEGREDO-NAO-DEVE-APARECER";
+        var upload = upload(csv, id("CA"), tokenA);
+        assertThat(upload.statusCode()).isEqualTo(201);
+        var loteId = json.readTree(upload.body()).get("id").asString();
+        assertThat(json.readTree(upload.body()).get("status").asString()).isEqualTo("COM_ERROS");
+        assertThat(quantidadeFinal()).isZero();
+
+        var preview = json.readTree(get("/" + loteId + "/preview", id("CA"), tokenA).body());
+        assertThat(preview.get("linhas").get(0).get("erro").asString())
+                .isEqualTo("company_id não corresponde ao tenant autenticado.");
+        var confirmacao = acao(loteId, "confirmacao", id("CA"), tokenA);
+        assertErro(confirmacao, 422);
+        assertThat(confirmacao.body()).doesNotContain("SEGREDO-NAO-DEVE-APARECER", "INSERT INTO", "stackTrace");
+        assertThat(quantidadeFinal()).isZero();
+    }
+
+    @Test
+    void uploadExigeAutenticacaoERejeitaCsvMalformado() throws Exception {
+        var semToken = upload(csv(id("U5"), id("CA")), id("CA"), null);
+        assertThat(semToken.statusCode()).isEqualTo(401);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM import_batches", Integer.class)).isZero();
+
+        var malformado = upload(csv(id("U5"), id("CA")).replace("\"Editor, IA\"", "\"Editor\"X"),
+                id("CA"), tokenA);
+        assertErro(malformado, 400);
+        assertThat(malformado.body()).doesNotContain("Editor", "stackTrace", "INSERT INTO");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM import_batches", Integer.class)).isZero();
+
+        var exemplo = csv(id("U5"), id("CA"));
+        var acimaDoLimite = exemplo.substring(0, exemplo.indexOf('\n') + 1) + "x\n".repeat(10_001);
+        assertErro(upload(acimaDoLimite, id("CA"), tokenA), 413);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM import_batches", Integer.class)).isZero();
+    }
+
+    private String csv(String usoId, String empresaId) {
+        return CABECALHO + "\n" + linhaCsv(usoId, empresaId) + "\n";
+    }
+
+    private String linhaCsv(String usoId, String empresaId) {
+        return "%s,2026-09-02 10:15:00,%s,%s,%s,%s,%s,\"Editor, IA\",1,120,80,250.125,success,%s,CC-1"
+                .formatted(usoId, id("EA"), empresaId, id("DA"), id("TA"), id("MA"), id("PA"));
+    }
+
+    private HttpResponse<String> upload(String csv, String empresaId, String token) throws Exception {
+        var limite = "----qsoft" + UUID.randomUUID();
+        var corpo = "--" + limite + "\r\n"
+                + "Content-Disposition: form-data; name=\"arquivo\"; filename=\"ai_usage_logs.csv\"\r\n"
+                + "Content-Type: text/csv\r\n\r\n" + csv + "\r\n--" + limite + "--\r\n";
+        var request = request("?empresaId=" + codificar(empresaId), token)
+                .header("Content-Type", "multipart/form-data; boundary=" + limite)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(corpo.getBytes(StandardCharsets.UTF_8))).build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String caminho, String empresaId, String token) throws Exception {
+        var request = request(caminho + "?empresaId=" + codificar(empresaId), token).GET().build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> acao(String loteId, String acao, String empresaId, String token) throws Exception {
+        var request = request("/" + loteId + "/" + acao + "?empresaId=" + codificar(empresaId), token)
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest.Builder request(String caminho, String token) {
+        var request = HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + porta + "/api/v1/importacoes" + caminho)
+        ).timeout(Duration.ofSeconds(10)).header("Accept", "application/json");
+        return token == null ? request : request.header("Authorization", "Bearer " + token);
+    }
+
+    private String autenticar(String grupo) throws Exception {
+        var payload = json.createObjectNode().put("email", email(grupo)).put("password", SENHA);
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + porta + "/api/login"))
+                .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
+        var resposta = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        return json.readTree(resposta.body()).get("accessToken").asString();
+    }
+
+    private void assertErro(HttpResponse<String> resposta, int status) {
+        assertThat(resposta.statusCode()).withFailMessage(resposta.body()).isEqualTo(status);
+        assertThat(resposta.headers().firstValue("Content-Type").orElseThrow())
+                .contains("application/problem+json");
+        var corpo = json.readTree(resposta.body());
+        assertThat(corpo.get("codigo").asString()).isNotBlank();
+        assertThat(corpo.get("detail").asString()).isNotBlank();
+    }
+
+    private int quantidadeFinal() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ai_usage_logs WHERE company_id = ?",
+                Integer.class, id("CA"));
+    }
+
+    private String email(String grupo) {
+        return prefixo.toLowerCase() + grupo.toLowerCase() + "@example.com";
+    }
+
+    private String id(String sufixo) {
+        return prefixo + "-" + sufixo;
+    }
+
+    private static String codificar(String valor) {
+        return URLEncoder.encode(valor, StandardCharsets.UTF_8);
+    }
+}
