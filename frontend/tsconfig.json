@@ -1,4 +1,5 @@
-// puxa os dois arquivos de configuração do typescript, o tsconfig.app.json e o tsconfig.node.json  
+// Divide a verificação entre o código executado no navegador e as ferramentas
+// executadas no Node.js. As regras detalhadas ficam nos arquivos referenciados.
 {
   "files": [],
   "references": [

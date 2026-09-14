@@ -1,8 +1,11 @@
+/** Botão visual padrão, reutilizável em formulários e ações da aplicação. */
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  // `forwardRef` permite que um componente pai obtenha a referência do botão
+  // para foco programático ou integração com bibliotecas de formulário.
   ({ children, className = '', type = 'button', ...props }, ref) => (
     <button
       ref={ref}
