@@ -1,5 +1,5 @@
 {
-  //ele define como o TypeScript deve analisar o código React da aplicação, mas não é responsável diretamente por criar o build final.
+  // Configura a análise do código React; o Vite continua responsável pelo build.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "ES2022",
@@ -18,11 +18,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  // o include define quais arquivos o TypeScript deve analisar, nesse caso, ele está configurado para analisar todos os arquivos dentro da pasta src.
+  // Analisa todos os arquivos da aplicação dentro de src.
   "include": ["src"]
 }
-// portanto, cuida do código que será executado no navegador, com  os elementos HTML, CSS e JavaScript
-
-
-// tsconfig.app.json  -> verifica a aplicação que aparece para o usuário
-// tsconfig.node.json -> verifica as ferramentas que executam e constroem a aplicação

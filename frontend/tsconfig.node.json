@@ -1,4 +1,5 @@
 {
+  // Configura a verificação das ferramentas do projeto, como vite.config.ts.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2022",
@@ -14,7 +15,3 @@
   },
   "include": ["vite.config.ts"]
 }
-// cuida do código que será executado no Node.js, como o Vite e o Express.
-
-// tsconfig.app.json  -> verifica a aplicação que aparece para o usuário
-// tsconfig.node.json -> verifica as ferramentas que executam e constroem a aplicação

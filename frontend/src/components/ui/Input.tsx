@@ -1,3 +1,4 @@
+/** Campo de texto padrão com label, erro acessível e conteúdo opcional à direita. */
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -7,6 +8,8 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
+  // O componente mantém os atributos nativos do input para continuar flexível
+  // sem duplicar propriedades como type, name, value e onChange.
   ({ className = '', error, endAdornment, id, label, ...inputProps }, ref) => {
     const inputId = id ?? inputProps.name;
 

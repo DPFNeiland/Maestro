@@ -16,7 +16,7 @@ describe('apiRequest', () => {
   });
 
   it('envia os cabeçalhos JSON e o token da sessão', async () => {
-    useAuthStore.getState().setToken('token-teste');
+    useAuthStore.setState({ token: 'token-teste' });
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
     await apiRequest('/api/teste');
@@ -29,7 +29,7 @@ describe('apiRequest', () => {
   });
 
   it('não envia o token da sessão em uma chamada pública', async () => {
-    useAuthStore.getState().setToken('token-antigo');
+    useAuthStore.setState({ token: 'token-antigo' });
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
     await apiRequest('/api/login', { authenticated: false });
