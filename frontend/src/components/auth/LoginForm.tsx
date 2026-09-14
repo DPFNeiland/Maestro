@@ -1,46 +1,31 @@
 /**
  * Formulário de entrada da aplicação.
- * Coordena estado local dos campos, validação, catálogos assíncronos, login e
- * gravação da sessão global. A apresentação visual é delegada aos componentes
- * reutilizáveis em `components/ui`.
+ * Coordena validação, login real e gravação da sessão global.
  */
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
-import { FormEvent, useCallback, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { login, searchAccessProfiles, searchCompanies, type AuthenticationOption } from '../../services/auth';
+import { login, userFromAccessToken } from '../../services/auth';
 import { ApiError } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { dashboardPathByRole } from '../../types/auth';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { SearchableSelect } from '../ui/SearchableSelect';
 
 interface FormErrors {
   email?: string;
   password?: string;
-  company?: string;
-  role?: string;
 }
 
 export function LoginForm() {
   const setSession = useAuthStore((state) => state.setSession);
   const navigate = useNavigate();
-  const [email, setEmail] = useState(''); //email como string
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [company, setCompany] = useState<AuthenticationOption | null>(null);
-  const [role, setRole] = useState<AuthenticationOption | null>(null);
-  const [showPassword, setShowPassword] = useState(false); //senha visível ou não
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
-  const searchCompanyRoles = useCallback(
-    // O perfil depende da empresa atual; sem empresa não existe uma busca
-    // válida para enviar ao backend.
-    (query: string, signal: AbortSignal) => company
-      ? searchAccessProfiles(company.id, query, signal)
-      : Promise.resolve([]),
-    [company],
-  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     // A validação acontece no cliente para dar resposta imediata, mas o
@@ -61,38 +46,30 @@ export function LoginForm() {
       validationErrors.password = 'Informe sua senha.';
     }
 
-    if (!company) validationErrors.company = 'Selecione sua empresa.';
-    if (!role) validationErrors.role = 'Selecione seu perfil de acesso.';
-
     setFieldErrors(validationErrors);
 
     if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
-    // Esta guarda mantém o tipo seguro mesmo após a validação acima e protege
-    // o envio caso o formulário seja alterado no futuro.
-    if (!company || !role) return;
-
     setIsSubmitting(true);
     try {
       const payload = await login({
         email: normalizedEmail,
         password,
-        companyId: company.id,
-        roleId: role.id,
       });
 
-      // O backend pode fornecer qualquer um dos dois nomes enquanto o contrato
-      // está sendo consolidado; a sessão só é criada se ambos os dados mínimos
-      // estiverem presentes.
       const token = payload.token ?? payload.accessToken;
-      if (!token || !payload.user) {
-        throw new Error('A resposta de autenticação não contém o contexto de acesso necessário.');
+      if (typeof token !== 'string' || !token.trim()) {
+        throw new Error('A resposta de autenticação não contém um token de acesso.');
       }
 
-      setSession(token, payload.user);
-      navigate(dashboardPathByRole[payload.user.role], { replace: true });
+      const normalizedToken = token.trim();
+      // A resposta futura pode trazer o usuário pronto. No contrato atual, o
+      // contexto mínimo vem nas claims do access token.
+      const user = payload.user ?? userFromAccessToken(normalizedToken);
+      setSession(normalizedToken, user);
+      navigate(dashboardPathByRole[user.role], { replace: true });
     } catch (caughtError) {
       setError(
         caughtError instanceof ApiError && caughtError.status === 401
@@ -133,34 +110,6 @@ export function LoginForm() {
           error={fieldErrors.email}
           required
           disabled={isSubmitting}
-        />
-        <SearchableSelect
-          label="Empresa"
-          placeholder="Pesquise sua empresa"
-          value={company}
-          onChange={(selectedCompany) => {
-            setCompany(selectedCompany);
-            setRole(null);
-            setFieldErrors((currentErrors) => ({ ...currentErrors, company: undefined, role: undefined }));
-          }}
-          onSearch={searchCompanies}
-          error={fieldErrors.company}
-          required
-          disabled={isSubmitting}
-        />
-        <SearchableSelect
-          label="Perfil de acesso"
-          placeholder="Pesquise seu perfil"
-          value={role}
-          onChange={(selectedRole) => {
-            setRole(selectedRole);
-            setFieldErrors((currentErrors) => ({ ...currentErrors, role: undefined }));
-          }}
-          onSearch={searchCompanyRoles}
-          error={fieldErrors.role}
-          required
-          disabled={isSubmitting || !company}
-          disabledHint="Selecione a empresa antes de pesquisar seu perfil."
         />
         <Input
           label="Senha"

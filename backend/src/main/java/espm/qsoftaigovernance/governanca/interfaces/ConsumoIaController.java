@@ -5,6 +5,7 @@ import espm.qsoftaigovernance.governanca.application.ConsumoIaNaoEncontradoExcep
 import espm.qsoftaigovernance.governanca.application.ConsultarConsumoIaUseCase;
 import espm.qsoftaigovernance.governanca.application.PaginaConsumoIa;
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
+import espm.qsoftaigovernance.identidade.application.EscopoEmpresaUseCase;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
@@ -41,14 +42,21 @@ public class ConsumoIaController {
 
     private final RegistrarConsumoIaUseCase registrarConsumo;
     private final ConsultarConsumoIaUseCase consultarConsumo;
+    private final EscopoEmpresaUseCase escopoEmpresa;
 
-    public ConsumoIaController(RegistrarConsumoIaUseCase registrarConsumo, ConsultarConsumoIaUseCase consultarConsumo) {
+    public ConsumoIaController(
+            RegistrarConsumoIaUseCase registrarConsumo,
+            ConsultarConsumoIaUseCase consultarConsumo,
+            EscopoEmpresaUseCase escopoEmpresa
+    ) {
         this.registrarConsumo = registrarConsumo;
         this.consultarConsumo = consultarConsumo;
+        this.escopoEmpresa = escopoEmpresa;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ConsumoIaDetalhe> registrar(@Valid @RequestBody RegistrarConsumoIaRequest request) {
+        escopoEmpresa.exigirAcesso(request.empresaId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(registrarConsumo.registrar(request.paraComando()));
@@ -58,6 +66,7 @@ public class ConsumoIaController {
     public ResponseEntity<ConsumoIaDetalhe> consultarPorId(
             @PathVariable("id") String id, @RequestParam("empresaId") String empresaId
     ) {
+        escopoEmpresa.exigirAcesso(empresaId);
         var consumo = consultarConsumo.consultarPorId(empresaId, id)
                 .orElseThrow(ConsumoIaNaoEncontradoException::new);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(consumo);
@@ -79,6 +88,7 @@ public class ConsumoIaController {
             @RequestParam(value = "pagina", defaultValue = "0") int pagina,
             @RequestParam(value = "tamanho", defaultValue = "20") int tamanho
     ) {
+        escopoEmpresa.exigirAcesso(empresaId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(consultarConsumo.consultarPorEmpresaEPeriodo(empresaId, inicio, fim, pagina, tamanho));
     }

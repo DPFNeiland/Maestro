@@ -17,9 +17,9 @@ O repositório já contém uma aplicação backend executável, não apenas o pl
 - endpoints POST e GET, consulta por empresa/período, paginação e contratos JSON de sucesso e erro;
 - testes de arquitetura, regras de negócio, persistência e contratos HTTP, incluindo integração com PostgreSQL e workflow de CI.
 
-O frontend React, a autenticação JWT/RBAC, a importação completa dos CSVs, os dashboards, o cálculo dos indicadores e a integração com um provedor de IA **ainda não estão implementados**. Os pacotes e modelos existentes preparam essas próximas entregas; não significam que todas as funcionalidades da visão do produto já estão disponíveis.
+O frontend React, a importação completa dos CSVs, os dashboards e o cálculo dos indicadores **ainda não estão implementados**. A autenticação JWT e o primeiro adapter de provedor de IA já existem; RBAC detalhado, endpoint público do gateway e avaliação de risco/custo permanecem pendentes.
 
-**Uso atual: desenvolvimento e demonstração local.** A API ainda não possui autenticação e não deve ser publicada na rede.
+**Uso atual: desenvolvimento e demonstração local.** A API possui autenticação, mas ainda não deve ser publicada na rede enquanto o RBAC detalhado permanece pendente.
 
 ## Problema
 
@@ -157,17 +157,17 @@ flowchart TD
     A["Insomnia / cliente HTTP local"] --> C["Backend Spring Boot / monólito modular"]
     C --> D[("PostgreSQL 17")]
     B["Frontend React - previsto"] -. "API REST" .-> C
-    C -. "Módulo gatewayia - integração prevista" .-> F["Provedor de IA - previsto"]
+    C -. "Adapter implementado; fluxo público pendente" .-> F["OpenAI Responses API"]
 ```
 
 Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernance` são:
 
 | Módulo | Responsabilidade e implementação atual |
 | --- | --- |
-| `identidade` | Estrutura para autenticação, autorização e perfis; JWT/RBAC pendentes. |
+| `identidade` | Ciclo JWT, refresh/logout, administrador global, bloqueio de login e escopo empresarial implementados; RBAC detalhado por departamento/recurso permanece pendente. |
 | `organizacao` | Empresas, departamentos, colaboradores e projetos mapeados em JPA; exemplo estrutural de consulta. |
 | `ingestao` | Estrutura e normalizadores da base tratada; importação recorrente, lotes e rastreabilidade pendentes. |
-| `gatewayia` | Estrutura para integração com provedores; chamadas reais e avaliação de risco/custo pendentes. |
+| `gatewayia` | Porta independente de fornecedor e adapter da OpenAI implementados; endpoint público e avaliação de risco/custo pendentes. |
 | `governanca` | Modelos de consumo, ferramentas, modelos de IA, licenças, orçamento, faturamento e segurança; serviços e endpoints de consumo implementados. |
 | `metricas` | Modelos de produtividade e capacitação mapeados; cálculo de KPIs, ROI e maturidade pendente. |
 | `creditos` | Estrutura para pontos, níveis e reconhecimento; regras funcionais pendentes. |
@@ -305,7 +305,10 @@ if (-not (Test-Path -LiteralPath backend/.env)) {
 }
 ```
 
-Edite `backend/.env` e configure `DB_USERNAME`, `DB_PASSWORD` e, se necessário, `DB_HOST`, `DB_PORT` e `DB_NAME`. Não sobrescreva um arquivo já configurado e não deixe a senha vazia.
+O exemplo já contém credenciais conhecidas e exclusivas para o ambiente Docker local. Revise
+`DB_HOST`, `DB_PORT` e `DB_NAME` caso use um PostgreSQL instalado na máquina. Não sobrescreva
+um arquivo já configurado e substitua todos os valores de exemplo antes de usar um ambiente
+compartilhado.
 
 Escolha uma das alternativas:
 
@@ -313,11 +316,21 @@ Escolha uma das alternativas:
 - **Docker Compose:** com o Docker ativo e o `.env` preenchido, execute na raiz:
 
 ```powershell
-docker compose --env-file backend/.env up -d postgres
+docker compose --env-file backend/.env up --build --detach
 docker compose --env-file backend/.env ps
 ```
 
-No Compose, aguarde o serviço ficar `healthy`. Se já houver um PostgreSQL local na porta escolhida, use outra porta para o container e ajuste `DB_PORT`, ou utilize apenas a instância local.
+O Compose completo constrói e inicia PostgreSQL, backend e frontend. Para validar health
+checks e migrations em uma única execução, use:
+
+```powershell
+pwsh ./scripts/environment/Test-Sprint2Environment.ps1
+```
+
+O procedimento reproduzível e o diagnóstico de conflitos estão em
+[Ambiente Docker reproduzível da Sprint 2](docs/operations/sprint2-docker-environment.md).
+Para iniciar somente o banco, acrescente `postgres` ao comando `up`. Se houver conflito de
+porta, configure `POSTGRES_PORT`, `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo local.
 
 O único local adotado para o arquivo é `backend/.env`. O backend encontra esse mesmo arquivo quando é iniciado pela raiz do repositório ou pelo diretório `backend`. Variáveis configuradas no sistema operacional ou na IDE têm precedência.
 
@@ -372,6 +385,35 @@ O workflow [Database integration](.github/workflows/database-integration.yml) ex
 
 Nenhuma credencial deve ser versionada. Arquivos `.env` devem permanecer ignorados, mantendo apenas `backend/.env.example` sem valores sensíveis.
 
+## Autenticação JWT
+
+O backend expõe `POST /api/login`, `POST /api/refresh` e `POST /api/logout`.
+Access tokens duram 15 minutos e refresh tokens duram 7 dias por padrão. O refresh
+é opaco, persistido somente como hash e rotacionado a cada renovação.
+
+O primeiro administrador global é criado de forma idempotente quando
+`AUTH_BOOTSTRAP_ADMIN_EMAIL` e `AUTH_BOOTSTRAP_ADMIN_PASSWORD` são informados.
+A senha deve possuir entre 12 e 72 bytes UTF-8. Essa conta recebe o papel
+`PLATFORM_ADMIN`, sem vínculo com empresa, e servirá ao cadastro administrativo
+de empresas em endpoint próprio de uma task posterior.
+
+Contas corporativas recebem o papel `TENANT_USER`. Por padrão, cinco falhas em
+15 minutos bloqueiam a conta por 15 minutos; limiar, janela e duração são
+configuráveis por ambiente. Login, refresh, logout, bloqueios e revogações são
+registrados em `authentication_login_events`, sem senhas ou tokens. A consulta
+técnica `GET /api/admin/authentication-events` é exclusiva do administrador
+global. A regra completa e os filtros estão no
+[contrato de autenticação, bloqueio e auditoria](docs/api/autenticacao.md).
+
+## Gateway de IA
+
+O backend possui um contrato interno independente de fornecedor e um adapter funcional
+para a OpenAI Responses API. Modelo, URL, timeout e credencial são configurados por
+ambiente; a chave não possui valor versionado. Nesta etapa não existe endpoint público
+para enviar prompts: o adapter é consumido internamente pelo caso de uso e prepara a
+integração das próximas tarefas. Contratos, mapeamentos, erros e teste controlado estão
+documentados em [Contrato do Gateway de IA](docs/api/gateway-ia.md).
+
 ## API de consumo de IA
 
 Base local: `http://127.0.0.1:8080`. As operações passam pela camada de serviço; os controllers adaptam as requisições e respostas HTTP.
@@ -383,9 +425,19 @@ Base local: `http://127.0.0.1:8080`. As operações passam pela camada de servi�
 | `GET /api/v1/consumos-ia?id=...&empresaId=...` | Alternativa para consultar chaves com caracteres reservados, codificados na URL. | `200 OK` com o registro. |
 | `GET /api/v1/consumos-ia?empresaId=...&inicio=...&fim=...&pagina=0&tamanho=20` | Listar consumos por empresa e período, com paginação. | `200 OK` com `itens`, `pagina`, `tamanho`, `totalElementos` e `totalPaginas`. |
 
+O fluxo vertical de importação CSV está disponível em `/api/v1/importacoes`. O upload
+cria um lote de staging rastreável; preview, confirmação, cancelamento, resultado e
+histórico respeitam o tenant do JWT. O contrato OpenAPI completo está em
+[`docs/api/importacoes.openapi.yaml`](docs/api/importacoes.openapi.yaml).
+
+Esta entrega é a primeira fatia vertical da ingestão extensível e processa
+`ai_usage_logs.csv`. Os outros 16 arquivos previstos no escopo do produto exigem adapters
+de formato próprios em incrementos posteriores; eles devem reutilizar o mesmo ciclo de
+staging e não estão sendo declarados como concluídos por esta entrega.
+
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
-POST e GET usam `application/json`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
+POST e GET usam `application/json` e exigem `Authorization: Bearer <access-token>`; erros tratados usam `application/problem+json`, com `type`, `title`, `status`, `detail`, `instance` e `codigo`. Entre os retornos previstos estão `400` para entrada inválida, `401` para token ausente ou inválido, `403` para empresa fora do escopo, `404` para consumo não encontrado, `409` para identificador duplicado e `422` para referências inexistentes ou incompatíveis.
 
 Para a demonstração no Insomnia, prepare referências válidas de empresa, departamento, colaborador, ferramenta e modelo; registre um consumo por POST e consulte-o por GET individual e por período. Os testes automatizados não substituem essa preparação do banco local. O endpoint registra metadados fornecidos pelo cliente: não chama um provedor de IA nem calcula custos.
 
@@ -395,10 +447,11 @@ Payload completo, campos obrigatórios, filtros, limites, exemplos de respostas 
 
 ### Proteções atuais e limite de uso
 
-Até a implementação de JWT/RBAC, os endpoints ficam disponíveis somente nos perfis `dev` e `test`.
-O filtro `empresaId` informado localmente não comprova autorização.
-O perfil `dev` escuta em `127.0.0.1` por padrão: não publique esta API na rede nem altere
-essa proteção antes de implementar a autorização prevista na ADR-005.
+Os endpoints de consumo continuam disponíveis somente nos perfis `dev` e `test`.
+O backend compara o `empresaId` solicitado com o `company_id` do JWT; contas de
+outra empresa e o administrador global não acessam dados corporativos por essa API.
+O perfil `dev` permanece em `127.0.0.1` até que todos os módulos implementem o
+RBAC detalhado e a autorização por recurso previstos na ADR-005.
 
 ### Princípios do MVP
 

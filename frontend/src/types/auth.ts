@@ -8,7 +8,7 @@ export interface AuthenticatedUser {
   company: {
     id: string;
     name: string;
-  };
+  } | null;
 }
 
 export const roleLabel: Record<UserRole, string> = {
