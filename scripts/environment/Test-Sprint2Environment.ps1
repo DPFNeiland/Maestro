@@ -53,6 +53,21 @@ function Get-PublishedPort {
     return [int]$match.Groups[1].Value
 }
 
+function Get-HttpStatusCode {
+    param([Parameter(Mandatory)][string]$Uri)
+
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $Uri -TimeoutSec 5
+        return [int]$response.StatusCode
+    } catch {
+        $errorResponse = $_.Exception.Response
+        if ($null -ne $errorResponse -and $null -ne $errorResponse.StatusCode) {
+            return [int]$errorResponse.StatusCode
+        }
+        throw
+    }
+}
+
 try {
     Invoke-Compose -CommandArguments @('config', '--quiet')
     if ($ResetData) {
@@ -92,6 +107,11 @@ try {
         throw "Os health checks não ficaram disponíveis em até $TimeoutSeconds segundos."
     }
 
+    $apiProxyStatus = Get-HttpStatusCode -Uri "http://127.0.0.1:$frontendPort/api/v1/consumos-ia"
+    if ($apiProxyStatus -ne 401) {
+        throw "O proxy /api do frontend retornou HTTP $apiProxyStatus; era esperado HTTP 401 do backend."
+    }
+
     $runningServices = @(Invoke-Compose -CaptureOutput -CommandArguments @('ps', '--services', '--status', 'running'))
     foreach ($service in @('postgres', 'backend', 'frontend')) {
         if ($service -notin $runningServices) {
@@ -115,6 +135,7 @@ try {
         services = @('postgres', 'backend', 'frontend')
         backendHealth = $backendHealth.status
         frontendHealth = 'UP'
+        apiProxyStatus = $apiProxyStatus
         appliedMigrations = $appliedMigrations
         expectedMigrations = $expectedMigrations
     } | ConvertTo-Json

@@ -17,6 +17,7 @@ portas são publicadas apenas em `127.0.0.1`.
 
 - Docker com o comando `docker compose` disponível;
 - Docker Engine ou Docker Desktop em execução;
+- PowerShell 7 (`pwsh`) para executar o smoke test automatizado;
 - portas locais configuradas livres.
 
 Confirme a instalação:
@@ -41,6 +42,12 @@ local. Elas permitem levantar o ambiente sem uma etapa oculta, mas devem ser sub
 em qualquer ambiente compartilhado. `OPENAI_API_KEY` permanece vazia e o adapter real não
 é chamado pelo smoke test. O arquivo `backend/.env` é ignorado pelo Git.
 
+Um banco limpo não cria contas corporativas nem dados de negócio fictícios. O administrador
+global é provisionado somente quando `AUTH_BOOTSTRAP_ADMIN_EMAIL` e
+`AUTH_BOOTSTRAP_ADMIN_PASSWORD` são preenchidos. A criação de empresas e usuários tenant
+permanece no fluxo administrativo correspondente; o smoke desta task valida a fundação
+técnica sem enfraquecer a autorização entre empresas.
+
 Variáveis relevantes do Compose:
 
 | Variável | Obrigatória | Exemplo local | Finalidade |
@@ -53,7 +60,7 @@ Variáveis relevantes do Compose:
 | `BACKEND_PORT` | Não | `8080` | Porta HTTP do backend no host |
 | `FRONTEND_PORT` | Não | `5173` | Porta HTTP do frontend no host |
 | `VITE_API_URL` | Não | vazio | Mantém `/api` na mesma origem do frontend |
-| `VITE_DEV_EMPRESA_ID` | Não | vazio | Empresa de desenvolvimento, quando necessária |
+| `VITE_DEV_EMPRESA_ID` | Não | vazio | Empresa exibida pela tela; o backend valida o mesmo tenant no JWT |
 | `OPENAI_API_KEY` | Não | vazio | Somente para chamada real ao provedor |
 
 As demais variáveis e valores seguros estão documentados em `backend/.env.example`.
@@ -78,8 +85,9 @@ Endereços padrão:
 
 ## Smoke test reproduzível
 
-O comando abaixo valida o Compose, constrói e inicia os serviços, aguarda os health checks
-e compara a quantidade aplicada pelo Flyway com os arquivos de migration do repositório:
+O comando abaixo valida o Compose, constrói e inicia os serviços, aguarda os health checks,
+confirma que `/api` atravessa o Nginx e recebe `401` do backend sem autenticação, e compara
+a quantidade aplicada pelo Flyway com os arquivos de migration do repositório:
 
 ```powershell
 pwsh ./scripts/environment/Test-Sprint2Environment.ps1
@@ -94,8 +102,12 @@ pwsh ./scripts/environment/Test-Sprint2Environment.ps1 -ResetData
 ```
 
 O resultado esperado possui `status: SUCCESS`, os serviços `postgres`, `backend` e
-`frontend`, os dois health checks ativos e o mesmo número de migrations aplicadas e
-versionadas.
+`frontend`, os dois health checks ativos, `apiProxyStatus: 401` e o mesmo número de
+migrations aplicadas e versionadas.
+
+O mesmo smoke é executado em ambiente Linux limpo pelo workflow
+`.github/workflows/docker-environment.yml`. A validação manual local continua útil para
+diagnosticar particularidades do Docker Desktop e conflitos de porta.
 
 ## Encerramento
 
