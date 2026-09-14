@@ -22,8 +22,12 @@ export function Header({ user, onOpenMenu, onLogout }: HeaderProps) {
           <Menu size={22} aria-hidden="true" />
         </button>
         <div className="min-w-0">
-          <p className="font-inter text-[11px] font-semibold tracking-[0.08em] text-slate-400">EMPRESA</p>
-          <p className="truncate font-inter text-sm font-semibold text-maestro-navy sm:text-base">{user.company.name}</p>
+          <p className="font-inter text-[11px] font-semibold tracking-[0.08em] text-slate-400">
+            {user.company ? 'EMPRESA' : 'PLATAFORMA'}
+          </p>
+          <p className="truncate font-inter text-sm font-semibold text-maestro-navy sm:text-base">
+            {user.company?.name ?? 'Administração global'}
+          </p>
         </div>
       </div>
 

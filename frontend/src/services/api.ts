@@ -20,15 +20,14 @@ export class ApiError extends Error {
 }
 
 function getErrorMessage(status: number, payload: unknown) {
-  // Primeiro aproveitamos uma mensagem enviada pelo backend. Se ela não
-  // existir, usamos uma mensagem padrão baseada no status HTTP.
-  if (
-    payload &&
-    typeof payload === 'object' &&
-    'message' in payload &&
-    typeof payload.message === 'string'
-  ) {
-    return payload.message;
+  if (payload && typeof payload === 'object') {
+    if ('detail' in payload && typeof payload.detail === 'string') {
+      return payload.detail;
+    }
+
+    if ('message' in payload && typeof payload.message === 'string') {
+      return payload.message;
+    }
   }
 
   switch (status) {
@@ -52,13 +51,32 @@ function getErrorMessage(status: number, payload: unknown) {
   }
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  // O tipo genérico T permite que cada chamada declare o formato esperado da
-  // resposta, mantendo a função HTTP reutilizável.
-  const token = useAuthStore.getState().token;
-  const headers = new Headers(options.headers);
+function isJsonBody(body: BodyInit | null | undefined) {
+  if (typeof body !== 'string') return false;
 
-  if (!headers.has('Content-Type')) {
+  try {
+    JSON.parse(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface ApiRequestOptions extends RequestInit {
+  parseResponse?: (response: Response) => Promise<unknown>;
+  authenticated?: boolean;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { parseResponse, authenticated = true, ...requestOptions } = options;
+  const token = authenticated ? useAuthStore.getState().token : null;
+  const headers = new Headers(requestOptions.headers);
+
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+
+  if (isJsonBody(requestOptions.body) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -70,7 +88,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
-      ...options,
+      ...requestOptions,
       headers,
     });
   } catch (caughtError) {
@@ -87,7 +105,23 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     );
   }
 
-  const payload = await response.json().catch(() => null);
+  let payload: unknown = null;
+
+  const respostaSemConteudo = response.status === 204 || response.status === 205;
+
+  if (!respostaSemConteudo) {
+    try {
+      payload = parseResponse ? await parseResponse(response) : await response.json();
+    } catch (error) {
+      if (response.ok) {
+        throw new ApiError(
+          'A resposta do servidor não contém JSON válido.',
+          response.status,
+          error,
+        );
+      }
+    }
+  }
 
   if (!response.ok) {
     // Centralizar esta conversão faz todos os serviços tratarem erros da mesma
