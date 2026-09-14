@@ -4,7 +4,10 @@ info:
   version: 1.0.0
   description: >-
     Fluxo autenticado de staging, preview, confirmação e cancelamento de lotes CSV.
-    O recorte do MVP aceita ai_usage_logs.csv em UTF-8, com até 5 MB e 10000 linhas.
+    Esta primeira fatia vertical do MVP aceita ai_usage_logs.csv em UTF-8, com até
+    5 MB e 10000 linhas. Os demais arquivos do lote corporativo serão conectados
+    ao mesmo ciclo por adapters de formato específicos, sem alterar os estados e
+    garantias deste contrato.
 servers:
   - url: http://127.0.0.1:8080
 security:
@@ -43,6 +46,7 @@ paths:
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
         '413': { $ref: '#/components/responses/ArquivoMuitoGrande' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
     get:
       summary: Consulta o histórico de lotes do tenant
       operationId: consultarHistoricoLotes
@@ -59,6 +63,7 @@ paths:
         '400': { $ref: '#/components/responses/RequisicaoInvalida' }
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
   /api/v1/importacoes/{loteId}:
     get:
       summary: Consulta status e resultado consolidado do lote
@@ -76,6 +81,7 @@ paths:
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
         '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
   /api/v1/importacoes/{loteId}/preview:
     get:
       summary: Consulta as linhas normalizadas no staging
@@ -95,6 +101,7 @@ paths:
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
         '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
   /api/v1/importacoes/{loteId}/confirmacao:
     post:
       summary: Confirma exatamente as linhas previamente validadas
@@ -108,11 +115,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Lote' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
         '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
         '409': { $ref: '#/components/responses/Conflito' }
         '422': { $ref: '#/components/responses/LoteNaoConfirmavel' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
   /api/v1/importacoes/{loteId}/cancelamento:
     post:
       summary: Cancela o lote sem persistir a carga final
@@ -126,10 +135,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Lote' }
+        '400': { $ref: '#/components/responses/RequisicaoInvalida' }
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
         '404': { $ref: '#/components/responses/LoteNaoEncontrado' }
         '409': { $ref: '#/components/responses/Conflito' }
+        '500': { $ref: '#/components/responses/ErroInterno' }
 components:
   securitySchemes:
     bearerAuth:
@@ -271,6 +282,11 @@ components:
           schema: { $ref: '#/components/schemas/Problema' }
     Conflito:
       description: Estado concorrente ou dados de destino alterados após o preview.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ErroInterno:
+      description: Falha inesperada tratada sem exposição de conteúdo, SQL ou stack trace.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problema' }
