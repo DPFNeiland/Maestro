@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import * as apiModule from '../../services/api';
+import * as authModule from '../../services/auth';
 import { useAuthStore } from '../../store/authStore';
 import { LoginForm } from './LoginForm';
 
@@ -10,7 +10,8 @@ function renderLogin() {
     <MemoryRouter initialEntries={['/login']}>
       <Routes>
         <Route path="/login" element={<LoginForm />} />
-        <Route path="/dashboard" element={<h1>Dashboard de teste</h1>} />
+        <Route path="/admin/dashboard" element={<h1>Dashboard administrativo</h1>} />
+        <Route path="/colaborador/dashboard" element={<h1>Dashboard do colaborador</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -29,39 +30,85 @@ function preencherEEnviarLogin() {
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useAuthStore.setState({ token: null });
+    useAuthStore.setState({ token: null, user: null });
   });
 
-  it.each([
-    ['token', { token: ' token-teste ' }],
-    ['accessToken', { accessToken: ' token-teste ' }],
-  ])('navega para o Dashboard após receber %s', async (_campo, payload) => {
-    const request = vi.spyOn(apiModule, 'apiRequest').mockResolvedValue(payload);
+  function createToken(claims: Record<string, unknown>) {
+    const payload = btoa(JSON.stringify(claims))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    return `e30.${payload}.assinatura`;
+  }
+
+  it('direciona o administrador global sem vinculá-lo a uma empresa', async () => {
+    const accessToken = createToken({
+      sub: 'PLATFORM-001',
+      roles: ['PLATFORM_ADMIN'],
+      exp: Math.floor(Date.now() / 1000) + 300,
+    });
+    const request = vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
 
     renderLogin();
     preencherEEnviarLogin();
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard de teste' })).toBeInTheDocument();
-    expect(useAuthStore.getState().token).toBe('token-teste');
-    expect(request).toHaveBeenCalledWith('/api/login', expect.objectContaining({
-      authenticated: false,
-    }));
+    expect(await screen.findByRole('heading', { name: 'Dashboard administrativo' })).toBeInTheDocument();
+    expect(useAuthStore.getState()).toMatchObject({
+      token: accessToken,
+      user: { id: 'PLATFORM-001', role: 'ADMIN', company: null },
+    });
+    expect(request).toHaveBeenCalledWith({
+      email: 'pessoa@empresa.com',
+      password: 'senha-segura',
+    });
   });
 
-  it.each([
-    null,
-    'token-fora-de-objeto',
-    123,
-    { token: '   ' },
-    { token: 123 },
-  ])('rejeita uma resposta sem token válido', async (payload) => {
-    vi.spyOn(apiModule, 'apiRequest').mockResolvedValue(payload);
+  it('direciona TENANT_USER ao dashboard de colaborador no MVP', async () => {
+    const accessToken = createToken({
+      sub: 'EMP-001',
+      company_id: 'COMP-001',
+      roles: ['TENANT_USER'],
+      exp: Math.floor(Date.now() / 1000) + 300,
+    });
+    vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
+
+    renderLogin();
+    preencherEEnviarLogin();
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard do colaborador' })).toBeInTheDocument();
+    expect(useAuthStore.getState().user).toMatchObject({
+      id: 'EMP-001',
+      role: 'COLLABORATOR',
+      company: { id: 'COMP-001' },
+    });
+  });
+
+  it('rejeita uma resposta sem token de acesso', async () => {
+    vi.spyOn(authModule, 'login').mockResolvedValue({});
 
     renderLogin();
     preencherEEnviarLogin();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'A resposta de autenticação não contém um token de acesso.',
+    );
+    expect(useAuthStore.getState().token).toBeNull();
+  });
+
+  it('não cria sessão para um papel ainda não suportado', async () => {
+    const accessToken = createToken({
+      sub: 'EMP-002',
+      company_id: 'COMP-001',
+      roles: ['DIRECTOR'],
+      exp: Math.floor(Date.now() / 1000) + 300,
+    });
+    vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
+
+    renderLogin();
+    preencherEEnviarLogin();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O perfil retornado pelo servidor ainda não é suportado.',
     );
     expect(useAuthStore.getState().token).toBeNull();
   });

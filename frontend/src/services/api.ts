@@ -1,3 +1,9 @@
+/**
+ * Cliente HTTP compartilhado pela aplicação.
+ *
+ * Os serviços específicos, como `auth.ts`, chamam `apiRequest` em vez de
+ * repetir `fetch`, headers e tratamento de erros em cada arquivo.
+ */
 import { useAuthStore } from '../store/authStore';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? '';
@@ -86,6 +92,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       headers,
     });
   } catch (caughtError) {
+    // AbortError é intencional em buscas canceláveis e deve continuar sendo
+    // tratado pelo componente que iniciou a requisição.
     if (caughtError instanceof DOMException && caughtError.name === 'AbortError') {
       throw caughtError;
     }
@@ -116,6 +124,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   if (!response.ok) {
+    // Centralizar esta conversão faz todos os serviços tratarem erros da mesma
+    // maneira e permite ao componente consultar o status em `ApiError`.
     throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
   }
 
