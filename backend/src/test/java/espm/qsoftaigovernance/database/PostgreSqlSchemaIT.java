@@ -53,7 +53,7 @@ class PostgreSqlSchemaIT {
         var migrationsAplicadas = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM flyway_schema_history
-                WHERE version IN ('1', '2', '3', '4', '5') AND success = TRUE
+                WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8') AND success = TRUE
                 """, Integer.class);
 
         var colunasOpcionais = jdbcTemplate.queryForObject("""
@@ -63,17 +63,18 @@ class PostgreSqlSchemaIT {
                   AND is_nullable = 'YES'
                   AND (table_name, column_name) IN (
                       ('employees', 'cost_center'),
+                      ('employees', 'job_role_id'),
                       ('ai_usage_logs', 'latency_ms'),
                       ('ai_usage_logs', 'cost_center'),
                       ('pull_requests', 'review_count')
                   )
                 """, Integer.class);
 
-        assertThat(tabelasDoMvp).isEqualTo(21);
+        assertThat(tabelasDoMvp).isEqualTo(23);
         assertThat(chavesEstrangeiras).isGreaterThanOrEqualTo(20);
-        assertThat(migrationsAplicadas).isEqualTo(5);
-        assertThat(colunasOpcionais).isEqualTo(4);
-        assertThat(entityManagerFactory.getMetamodel().getEntities()).hasSize(21);
+        assertThat(migrationsAplicadas).isEqualTo(8);
+        assertThat(colunasOpcionais).isEqualTo(5);
+        assertThat(entityManagerFactory.getMetamodel().getEntities()).hasSize(23);
     }
 
     @Test
