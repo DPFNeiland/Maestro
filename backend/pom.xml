@@ -320,6 +320,7 @@
                             <includes>
                                 <include>**/PostgreSqlConnectionIT.java</include>
                                 <include>**/PostgreSqlSchemaIT.java</include>
+                                <include>**/CadastroOrganizacionalPostgreSqlIT.java</include>
                                 <include>**/ConsumoIaPostgreSqlIT.java</include>
                                 <include>**/ConsumoIaEndpointPostgreSqlIT.java</include>
                             </includes>

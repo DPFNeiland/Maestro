@@ -188,12 +188,13 @@ técnicas `department_name_normalized` e `job_role_name_normalized`. Elas preser
 nomes originais apresentados pela API, mas garantem no banco que variações como
 `Engenharia` e `engenharia` sejam tratadas como duplicadas dentro da mesma empresa.
 Constraints `CHECK` exigem que cada valor normalizado corresponda a
-`LOWER(TRIM(nome_original))`, impedindo que uma carga SQL direta contorne a unicidade
+`LOWER(BTRIM(nome_original, espacos_de_borda))`, impedindo que uma carga SQL direta contorne a unicidade
 gravando um valor normalizado incorreto. No PostgreSQL, a migration usa a collation
 Unicode neutra `und-x-icu` por meio de um placeholder Flyway; no perfil de teste H2,
-o placeholder é vazio. Isso evita depender do locale padrão do banco para letras
-Unicode. Cargas SQL diretas devem preencher ambas as colunas de nome de maneira
-consistente com a expressão da respectiva base.
+o placeholder é vazio. A lista de espaços de borda é explícita e corresponde à regra
+da aplicação, inclusive para espaços Unicode; isso evita depender da versão Unicode
+do Java para o recorte das bordas. Cargas SQL diretas devem preencher ambas as colunas
+de nome de maneira consistente com a expressão da respectiva base.
 As colunas técnicas normalizadas comportam até 600 caracteres, pois a conversão
 Unicode pode expandir um nome original válido de até 150 caracteres.
 
@@ -219,6 +220,10 @@ direto. Os testes `PostgreSqlSchemaIT`, executados com o perfil `postgresql-sche
 validam essas regras no PostgreSQL real, inclusive a correspondência entre a
 normalização Java e ICU para uma letra Unicode com conversão especial e nomes no
 limite de 150 caracteres que expandem ao serem normalizados.
+Também aplicam a V11 sobre dados legados criados no esquema V10 e confirmam que uma
+duplicidade legada impede a migration sem alterar os registros. No perfil
+`postgres-integration`, `CadastroOrganizacionalPostgreSqlIT` repete os cenários HTTP
+e de persistência da SUI-329 na base PostgreSQL descartável do CI.
 
 No diretório `backend`:
 
