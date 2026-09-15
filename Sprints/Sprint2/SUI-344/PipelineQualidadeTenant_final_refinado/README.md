@@ -77,3 +77,21 @@ mvnw.cmd test
 ```
 
 Este ZIP não contém PDF. O README descreve apenas classes e testes presentes neste artefato; não são referenciadas classes ou testes externos.
+
+## Regras adicionais de integridade
+
+- Cada linha CSV deve ter exatamente a mesma quantidade de colunas do cabeçalho.
+- CSVs com aspas não fechadas são rejeitados.
+- `numeric_value` deve respeitar precisão máxima de 19 dígitos e escala máxima de 4 casas decimais.
+- `record_id` não pode se repetir dentro do mesmo lote.
+- Em produção, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET_BASE64` são obrigatórios. `ddl-auto=validate` é usado no perfil principal; alterações automáticas de schema ficam restritas ao perfil `dev`.
+
+
+## Idempotência e CSV inválido
+
+- `record_id` é identificador de negócio dentro do tenant e não pode ser processado novamente em outro lote.
+- Duplicidades dentro do mesmo lote e reprocessamentos de lotes anteriores geram `DUPLICATE_RECORD_ID`/`DUPLICATE_RECORD_ID_SOURCE` e não criam novo registro no staging.
+- Linhas rejeitadas por erro financeiro não persistem o valor inválido no staging.
+- Um CSV estruturalmente inválido (colunas diferentes do cabeçalho ou aspas não fechadas) é rejeitado de forma atômica antes de iniciar a persistência; a API retorna `400 Bad Request`.
+- O nome do arquivo é sanitizado antes da persistência para remover caminhos e caracteres de controle.
+- `allowed_departments` é normalizado uma única vez e a decisão de pertencimento usa a coleção normalizada.
