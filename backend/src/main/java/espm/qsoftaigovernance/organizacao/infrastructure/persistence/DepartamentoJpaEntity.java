@@ -1,5 +1,7 @@
 package espm.qsoftaigovernance.organizacao.infrastructure.persistence;
 
+import espm.qsoftaigovernance.organizacao.domain.NormalizacaoNomeOrganizacional;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -8,8 +10,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-
-import java.util.Locale;
 
 @Entity
 @Table(
@@ -46,7 +46,7 @@ public class DepartamentoJpaEntity {
         this.id = id;
         this.empresa = empresa;
         this.nome = nome;
-        this.nomeNormalizado = normalizarNome(nome);
+        this.nomeNormalizado = NormalizacaoNomeOrganizacional.normalizar(nome);
     }
 
     public String getId() {
@@ -63,10 +63,6 @@ public class DepartamentoJpaEntity {
 
     public void atualizarNome(String nome) {
         this.nome = nome;
-        this.nomeNormalizado = normalizarNome(nome);
-    }
-
-    private static String normalizarNome(String nome) {
-        return nome.strip().toLowerCase(Locale.ROOT);
+        this.nomeNormalizado = NormalizacaoNomeOrganizacional.normalizar(nome);
     }
 }

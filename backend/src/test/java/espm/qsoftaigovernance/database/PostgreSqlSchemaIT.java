@@ -2,17 +2,24 @@ package espm.qsoftaigovernance.database;
 
 import jakarta.persistence.EntityManagerFactory;
 import espm.qsoftaigovernance.organizacao.application.EstruturaOrganizacionalUseCase;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +40,15 @@ class PostgreSqlSchemaIT {
     @Autowired
     private EstruturaOrganizacionalUseCase estruturaOrganizacional;
 
+    @Value("${spring.datasource.url}")
+    private String url;
+
+    @Value("${spring.datasource.username}")
+    private String usuario;
+
+    @Value("${spring.datasource.password}")
+    private String senha;
+
     @Test
     void aplicaMigrationEValidaEsquemaFisicoNoPostgreSql() throws SQLException {
         try (var connection = dataSource.getConnection()) {
@@ -40,20 +56,22 @@ class PostgreSqlSchemaIT {
                     .isEqualTo("PostgreSQL");
         }
 
-        var tabelasDoMvp = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
+        var tabelasObrigatorias = jdbcTemplate.query("""
+                SELECT table_name
                 FROM information_schema.tables
                 WHERE table_schema = 'public'
                   AND table_type = 'BASE TABLE'
-                  AND table_name <> 'flyway_schema_history'
-                """, Integer.class);
+                  AND table_name IN ('companies', 'departments', 'job_roles', 'employees', 'auth_users')
+                """, (resultado, linha) -> resultado.getString(1));
 
-        var chavesEstrangeiras = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
+        var chavesEstrangeirasObrigatorias = jdbcTemplate.query("""
+                SELECT constraint_name
                 FROM information_schema.table_constraints
                 WHERE constraint_schema = 'public'
                   AND constraint_type = 'FOREIGN KEY'
-                """, Integer.class);
+                  AND constraint_name IN ('fk_employees_company', 'fk_employees_department',
+                      'fk_employees_job_role', 'fk_auth_users_employee')
+                """, (resultado, linha) -> resultado.getString(1));
 
         var migrationsAplicadas = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -76,11 +94,19 @@ class PostgreSqlSchemaIT {
                   )
                 """, Integer.class);
 
-        assertThat(tabelasDoMvp).isEqualTo(25);
-        assertThat(chavesEstrangeiras).isGreaterThanOrEqualTo(20);
+        assertThat(tabelasObrigatorias).containsExactlyInAnyOrder(
+                "companies", "departments", "job_roles", "employees", "auth_users"
+        );
+        assertThat(chavesEstrangeirasObrigatorias).containsExactlyInAnyOrder(
+                "fk_employees_company", "fk_employees_department",
+                "fk_employees_job_role", "fk_auth_users_employee"
+        );
         assertThat(migrationsAplicadas).isEqualTo(11);
         assertThat(colunasOpcionais).isEqualTo(5);
-        assertThat(entityManagerFactory.getMetamodel().getEntities()).hasSize(23);
+        assertThat(entityManagerFactory.getMetamodel().getEntities())
+                .extracting(entidade -> entidade.getJavaType().getSimpleName())
+                .contains("EmpresaJpaEntity", "DepartamentoJpaEntity", "CargoJpaEntity",
+                        "ColaboradorJpaEntity", "UsuarioAutenticacaoJpaEntity");
 
         var restricoesDaV11 = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -233,5 +259,114 @@ class PostgreSqlSchemaIT {
                 "SELECT job_role_name_normalized FROM job_roles WHERE job_role_id = ?",
                 String.class, "T21-UNICODE-R-L"
         )).isEqualTo(nomeLongo.toLowerCase(Locale.ROOT)).hasSize(300);
+    }
+
+    @Test
+    void aplicaV11SobreDadosLegadosComEspacosUnicode() {
+        var schema = novoSchemaLegado();
+        try {
+            migrarSchemaLegado(schema, "10");
+            var jdbc = jdbcLegado(schema);
+            jdbc.update("""
+                    INSERT INTO companies (company_id, company_name, industry, company_size, employee_count)
+                    VALUES ('LEGACY-C', 'Empresa legado', 'Tecnologia', 'Pequena', 1)
+                    """);
+            jdbc.update("""
+                    INSERT INTO departments (department_id, company_id, department_name)
+                    VALUES ('LEGACY-D', 'LEGACY-C', ?)
+                    """, "\u2002Engenharia\u2002");
+            jdbc.update("""
+                    INSERT INTO job_roles (job_role_id, company_id, job_role_name)
+                    VALUES ('LEGACY-R', 'LEGACY-C', ?)
+                    """, "\u2002Pessoa QA\u2002");
+
+            migrarSchemaLegado(schema, "11");
+
+            assertThat(jdbc.queryForObject(
+                    "SELECT department_name_normalized FROM departments WHERE department_id = 'LEGACY-D'",
+                    String.class
+            )).isEqualTo("engenharia");
+            assertThat(jdbc.queryForObject(
+                    "SELECT job_role_name_normalized FROM job_roles WHERE job_role_id = 'LEGACY-R'",
+                    String.class
+            )).isEqualTo("pessoa qa");
+            assertThatThrownBy(() -> jdbc.update("""
+                    INSERT INTO departments (department_id, company_id, department_name,
+                        department_name_normalized)
+                    VALUES ('LEGACY-D2', 'LEGACY-C', 'engenharia', 'engenharia')
+                    """)).isInstanceOf(DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("""
+                    INSERT INTO job_roles (job_role_id, company_id, job_role_name,
+                        job_role_name_normalized)
+                    VALUES ('LEGACY-R2', 'LEGACY-C', 'PESSOA QA', 'pessoa qa')
+                    """)).isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            removerSchemaLegado(schema);
+        }
+    }
+
+    @Test
+    void falhaDeFormaSeguraSeLegadoJaContiverNomesEquivalentes() {
+        var schema = novoSchemaLegado();
+        try {
+            migrarSchemaLegado(schema, "10");
+            var jdbc = jdbcLegado(schema);
+            jdbc.update("""
+                    INSERT INTO companies (company_id, company_name, industry, company_size, employee_count)
+                    VALUES ('LEGACY-C', 'Empresa legado', 'Tecnologia', 'Pequena', 1)
+                    """);
+            jdbc.update("""
+                    INSERT INTO departments (department_id, company_id, department_name)
+                    VALUES ('LEGACY-D1', 'LEGACY-C', 'Engenharia')
+                    """);
+            jdbc.update("""
+                    INSERT INTO departments (department_id, company_id, department_name)
+                    VALUES ('LEGACY-D2', 'LEGACY-C', ?)
+                    """, "\u2002ENGENHARIA");
+
+            assertThatThrownBy(() -> migrarSchemaLegado(schema, "11"))
+                    .isInstanceOf(FlywayException.class);
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM departments WHERE company_id = 'LEGACY-C'", Integer.class
+            )).isEqualTo(2);
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '11' AND success = TRUE",
+                    Integer.class
+            )).isZero();
+            assertThat(jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM information_schema.columns
+                    WHERE table_schema = ? AND table_name = 'departments'
+                      AND column_name = 'department_name_normalized'
+                    """, Integer.class, schema)).isZero();
+        } finally {
+            removerSchemaLegado(schema);
+        }
+    }
+
+    private static String novoSchemaLegado() {
+        return "sui329_legacy_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private JdbcTemplate jdbcLegado(String schema) {
+        var separador = url.contains("?") ? "&" : "?";
+        var urlDoSchema = url + separador + "currentSchema=" + schema;
+        return new JdbcTemplate(new DriverManagerDataSource(urlDoSchema, usuario, senha));
+    }
+
+    private void migrarSchemaLegado(String schema, String versaoAlvo) {
+        var separador = url.contains("?") ? "&" : "?";
+        Flyway.configure()
+                .dataSource(url + separador + "currentSchema=" + schema, usuario, senha)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion(versaoAlvo))
+                .placeholders(Map.of("name_casefold_collation", "COLLATE \"und-x-icu\""))
+                .load()
+                .migrate();
+    }
+
+    private void removerSchemaLegado(String schema) {
+        // Nome criado nesta classe com prefixo fixo e UUID; não recebe entrada externa.
+        jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
     }
 }
