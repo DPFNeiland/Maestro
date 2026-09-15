@@ -61,9 +61,10 @@ class ConsumoIaPostgreSqlIT {
                 ) VALUES (?, ?, 'Tecnologia', 'Pequena', 1)
                 """, empresaId, "Empresa PostgreSQL " + sufixo);
         jdbcTemplate.update("""
-                INSERT INTO departments (department_id, company_id, department_name)
-                VALUES (?, ?, ?)
-                """, departamentoId, empresaId, "Departamento " + sufixo);
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES (?, ?, ?, LOWER(?))
+                """, departamentoId, empresaId, "Departamento " + sufixo, "Departamento " + sufixo);
         jdbcTemplate.update("""
                 INSERT INTO employees (
                     employee_id, company_id, department_id, job_role, seniority,

@@ -9,12 +9,18 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.util.Locale;
+
 @Entity
 @Table(
         name = "departments",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_departments_tenant_id", columnNames = {"company_id", "department_id"}),
-                @UniqueConstraint(name = "uk_departments_company_name", columnNames = {"company_id", "department_name"})
+                @UniqueConstraint(name = "uk_departments_company_name", columnNames = {"company_id", "department_name"}),
+                @UniqueConstraint(
+                        name = "uk_departments_company_name_normalized",
+                        columnNames = {"company_id", "department_name_normalized"}
+                )
         }
 )
 public class DepartamentoJpaEntity {
@@ -30,6 +36,9 @@ public class DepartamentoJpaEntity {
     @Column(name = "department_name", nullable = false, length = 150)
     private String nome;
 
+    @Column(name = "department_name_normalized", nullable = false, length = 600)
+    private String nomeNormalizado;
+
     protected DepartamentoJpaEntity() {
     }
 
@@ -37,6 +46,7 @@ public class DepartamentoJpaEntity {
         this.id = id;
         this.empresa = empresa;
         this.nome = nome;
+        this.nomeNormalizado = normalizarNome(nome);
     }
 
     public String getId() {
@@ -53,5 +63,10 @@ public class DepartamentoJpaEntity {
 
     public void atualizarNome(String nome) {
         this.nome = nome;
+        this.nomeNormalizado = normalizarNome(nome);
+    }
+
+    private static String normalizarNome(String nome) {
+        return nome.strip().toLowerCase(Locale.ROOT);
     }
 }

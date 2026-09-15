@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.database;
 
 import jakarta.persistence.EntityManagerFactory;
+import espm.qsoftaigovernance.organizacao.application.EstruturaOrganizacionalUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +29,9 @@ class PostgreSqlSchemaIT {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private EstruturaOrganizacionalUseCase estruturaOrganizacional;
 
     @Test
     void aplicaMigrationEValidaEsquemaFisicoNoPostgreSql() throws SQLException {
@@ -53,7 +58,7 @@ class PostgreSqlSchemaIT {
         var migrationsAplicadas = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM flyway_schema_history
-                WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10')
+                WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11')
                   AND success = TRUE
                 """, Integer.class);
 
@@ -73,9 +78,22 @@ class PostgreSqlSchemaIT {
 
         assertThat(tabelasDoMvp).isEqualTo(25);
         assertThat(chavesEstrangeiras).isGreaterThanOrEqualTo(20);
-        assertThat(migrationsAplicadas).isEqualTo(10);
+        assertThat(migrationsAplicadas).isEqualTo(11);
         assertThat(colunasOpcionais).isEqualTo(5);
         assertThat(entityManagerFactory.getMetamodel().getEntities()).hasSize(23);
+
+        var restricoesDaV11 = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.table_constraints
+                WHERE constraint_schema = 'public'
+                  AND (table_name, constraint_name, constraint_type) IN (
+                      ('departments', 'ck_departments_name_normalized', 'CHECK'),
+                      ('departments', 'uk_departments_company_name_normalized', 'UNIQUE'),
+                      ('job_roles', 'ck_job_roles_name_normalized', 'CHECK'),
+                      ('job_roles', 'uk_job_roles_company_name_normalized', 'UNIQUE')
+                  )
+                """, Integer.class);
+        assertThat(restricoesDaV11).isEqualTo(4);
     }
 
     @Test
@@ -103,8 +121,9 @@ class PostgreSqlSchemaIT {
                 ) VALUES ('T21-B', 'Empresa B', 'Tecnologia', 'Pequena', 1)
                 """);
         jdbcTemplate.update("""
-                INSERT INTO departments (department_id, company_id, department_name)
-                VALUES ('T21-B-D01', 'T21-B', 'Engenharia')
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES ('T21-B-D01', 'T21-B', 'Engenharia', 'engenharia')
                 """);
 
         assertThatThrownBy(() -> jdbcTemplate.update("""
@@ -129,5 +148,90 @@ class PostgreSqlSchemaIT {
                 )
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void rejeitaNomeNormalizadoIncorretoNoPostgreSql() {
+        jdbcTemplate.update("""
+                INSERT INTO companies (
+                    company_id, company_name, industry, company_size, employee_count
+                ) VALUES ('T21-NORM-C', 'Empresa normalizacao', 'Tecnologia', 'Pequena', 1)
+                """);
+
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES ('T21-NORM-D', 'T21-NORM-C', 'Engenharia', 'valor-incorreto')
+                """)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void rejeitaNomeComOutraCapitalizacaoNoPostgreSql() {
+        jdbcTemplate.update("""
+                INSERT INTO companies (
+                    company_id, company_name, industry, company_size, employee_count
+                ) VALUES ('T21-DUP-C', 'Empresa duplicidade', 'Tecnologia', 'Pequena', 1)
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO job_roles (
+                    job_role_id, company_id, job_role_name, job_role_name_normalized
+                ) VALUES ('T21-DUP-R1', 'T21-DUP-C', 'Pessoa QA', 'pessoa qa')
+                """);
+
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                INSERT INTO job_roles (
+                    job_role_id, company_id, job_role_name, job_role_name_normalized
+                ) VALUES ('T21-DUP-R2', 'T21-DUP-C', 'PESSOA QA', 'pessoa qa')
+                """)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void normalizaNomeUnicodeComoOJavaNoPostgreSql() {
+        var nomeDepartamento = "\u0130caro";
+        var nomeCargo = "\u0130caro QA";
+        var nomeLongo = "\u0130".repeat(150);
+        estruturaOrganizacional.cadastrarEmpresa(new EstruturaOrganizacionalUseCase.EmpresaEntrada(
+                "T21-UNICODE-C", "Empresa Unicode", "Tecnologia", "Pequena", 1
+        ));
+        estruturaOrganizacional.cadastrarDepartamento(
+                "T21-UNICODE-C", new EstruturaOrganizacionalUseCase.DepartamentoEntrada(
+                        "T21-UNICODE-D", nomeDepartamento
+                )
+        );
+        estruturaOrganizacional.cadastrarCargo(
+                "T21-UNICODE-C", new EstruturaOrganizacionalUseCase.CargoEntrada(
+                        "T21-UNICODE-R", nomeCargo
+                )
+        );
+        estruturaOrganizacional.cadastrarDepartamento(
+                "T21-UNICODE-C", new EstruturaOrganizacionalUseCase.DepartamentoEntrada(
+                        "T21-UNICODE-D-L", nomeLongo
+                )
+        );
+        estruturaOrganizacional.cadastrarCargo(
+                "T21-UNICODE-C", new EstruturaOrganizacionalUseCase.CargoEntrada(
+                        "T21-UNICODE-R-L", nomeLongo
+                )
+        );
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT department_name_normalized FROM departments WHERE department_id = ?",
+                String.class, "T21-UNICODE-D"
+        )).isEqualTo(nomeDepartamento.toLowerCase(Locale.ROOT));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT job_role_name_normalized FROM job_roles WHERE job_role_id = ?",
+                String.class, "T21-UNICODE-R"
+        )).isEqualTo(nomeCargo.toLowerCase(Locale.ROOT));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT department_name_normalized FROM departments WHERE department_id = ?",
+                String.class, "T21-UNICODE-D-L"
+        )).isEqualTo(nomeLongo.toLowerCase(Locale.ROOT)).hasSize(300);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT job_role_name_normalized FROM job_roles WHERE job_role_id = ?",
+                String.class, "T21-UNICODE-R-L"
+        )).isEqualTo(nomeLongo.toLowerCase(Locale.ROOT)).hasSize(300);
     }
 }
