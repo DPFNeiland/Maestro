@@ -72,6 +72,23 @@ No `PUT`, somente o nome é alterável:
 Cada departamento e cargo é validado dentro da empresa presente na URL. Um
 identificador pertencente a outra empresa não é aceito como referência de usuário.
 
+## Regras de integridade e unicidade
+
+| Regra | Escopo | Resultado em caso de violação |
+| --- | --- | --- |
+| Identificador de empresa | Global | HTTP 409, sem sobrescrever o cadastro existente. |
+| Identificador de departamento | Global, com vínculo composto também protegido por empresa | HTTP 409, sem registro adicional. |
+| Nome de departamento | Dentro da empresa, sem diferenciar maiúsculas e minúsculas | HTTP 409 na mesma empresa; o mesmo nome é permitido em outra empresa. |
+| Identificador de cargo | Global, com vínculo composto também protegido por empresa | HTTP 409, sem registro adicional. |
+| Nome de cargo | Dentro da empresa, sem diferenciar maiúsculas e minúsculas | HTTP 409 na mesma empresa; o mesmo nome é permitido em outra empresa. |
+| Identificador de usuário | Global, com vínculo composto também protegido por empresa | HTTP 409, sem registro adicional. |
+| E-mail de usuário normalizado | Global | HTTP 409 mesmo quando a diferença está apenas em maiúsculas e minúsculas. |
+
+O cadastro de usuário exige que empresa, departamento e cargo existam e pertençam ao
+mesmo escopo organizacional. Uma referência inexistente recebe HTTP 404. A operação é
+transacional: se qualquer vínculo ou o e-mail for rejeitado, não permanece um registro
+parcial nas tabelas `employees` ou `auth_users`.
+
 ## Usuário
 
 Antes do usuário, a empresa, o departamento e o cargo referenciados precisam existir.
@@ -157,7 +174,7 @@ Os erros usam `application/problem+json` e uma propriedade `codigo`.
 | 401 | Token ausente, expirado ou inválido. |
 | 403 | Papel diferente de `PLATFORM_ADMIN`. |
 | 404 | Empresa, departamento, cargo ou usuário não encontrado no escopo informado. |
-| 409 | Identificador, nome de cargo na empresa ou e-mail de usuário duplicado. |
+| 409 | Identificador, nome de departamento/cargo na empresa ou e-mail de usuário duplicado. |
 
 ## Persistência e compatibilidade
 
@@ -165,6 +182,20 @@ A migration `V10__create_job_roles.sql` cria a tabela normalizada `job_roles` e 
 opcional `employees.job_role_id`. O campo textual legado `employees.job_role` foi
 preservado e continua preenchido. Assim, consultas e cargas antigas que ainda dependem
 dele não precisam ser alteradas imediatamente.
+
+A migration `V11__enforce_case_insensitive_organizational_names.sql` adiciona as colunas
+técnicas `department_name_normalized` e `job_role_name_normalized`. Elas preservam os
+nomes originais apresentados pela API, mas garantem no banco que variações como
+`Engenharia` e `engenharia` sejam tratadas como duplicadas dentro da mesma empresa.
+Constraints `CHECK` exigem que cada valor normalizado corresponda a
+`LOWER(TRIM(nome_original))`, impedindo que uma carga SQL direta contorne a unicidade
+gravando um valor normalizado incorreto. No PostgreSQL, a migration usa a collation
+Unicode neutra `und-x-icu` por meio de um placeholder Flyway; no perfil de teste H2,
+o placeholder é vazio. Isso evita depender do locale padrão do banco para letras
+Unicode. Cargas SQL diretas devem preencher ambas as colunas de nome de maneira
+consistente com a expressão da respectiva base.
+As colunas técnicas normalizadas comportam até 600 caracteres, pois a conversão
+Unicode pode expandir um nome original válido de até 150 caracteres.
 
 ## Teste automatizado
 
@@ -176,9 +207,29 @@ corporativo criado e confirma que ele recebe HTTP 403 ao tentar acessar a admini
 Um segundo cenário repete os IDs de empresa, departamento, cargo e usuário, confirma
 HTTP 409 em todos os casos e verifica que os registros originais permanecem inalterados.
 
+`CadastroOrganizacionalIntegridadeTests` complementa esse fluxo com os critérios da
+SUI-329. A classe cobre cadastro válido, referências de empresa, departamento e cargo
+inexistentes ou pertencentes a outra empresa, e-mail duplicado normalizado, nomes
+duplicados com variações de maiúsculas e minúsculas dentro da empresa, nomes iguais em
+empresas diferentes, rollback de registros parciais e tabela e colunas de cada constraint
+nomeada de unicidade no schema criado pelo Flyway.
+Também valida `PUT` com nome duplicado sem alteração do registro original, IDs globais
+reutilizados em outra empresa e rejeição de nomes inconsistentes ou duplicados por SQL
+direto. Os testes `PostgreSqlSchemaIT`, executados com o perfil `postgresql-schema`,
+validam essas regras no PostgreSQL real, inclusive a correspondência entre a
+normalização Java e ICU para uma letra Unicode com conversão especial e nomes no
+limite de 150 caracteres que expandem ao serem normalizados.
+
 No diretório `backend`:
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.2'
 & 'C:\apache-maven-3.9.12\bin\mvn.cmd' -Dtest=CadastroOrganizacionalEndpointTests test
+```
+
+Para executar somente os testes de integridade da SUI-329:
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.2'
+& 'C:\apache-maven-3.9.12\bin\mvn.cmd' -Dtest=CadastroOrganizacionalIntegridadeTests test
 ```

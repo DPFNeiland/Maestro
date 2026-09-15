@@ -52,8 +52,9 @@ class ConsumoIaPersistenceTests {
                 ) VALUES ('T31-C01', 'Empresa T3.1', 'Tecnologia', 'Pequena', 1)
                 """);
         jdbcTemplate.update("""
-                INSERT INTO departments (department_id, company_id, department_name)
-                VALUES ('T31-D01', 'T31-C01', 'Engenharia')
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES ('T31-D01', 'T31-C01', 'Engenharia', 'engenharia')
                 """);
         jdbcTemplate.update("""
                 INSERT INTO employees (

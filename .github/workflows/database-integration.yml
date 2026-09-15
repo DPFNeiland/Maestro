@@ -58,11 +58,12 @@ jobs:
       - name: Configure ephemeral JWT secret
         run: echo "AUTH_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
-      - name: Validate PostgreSQL connection
+      - name: Validate PostgreSQL schema and integration
         env:
           DB_HOST: localhost
           DB_PORT: 5432
           DB_NAME: qsoft_ai_governance
           DB_USERNAME: qsoft_app
           DB_PASSWORD: qsoft-ci-${{ github.run_id }}
+          SCHEMA_TEST_DB_URL: jdbc:postgresql://localhost:5432/qsoft_ai_governance
         run: ./mvnw -Ppostgres-integration verify

@@ -57,8 +57,12 @@ class ImportacaoEndpointTests {
         for (var grupo : new String[]{"A", "B"}) {
             jdbc.update("INSERT INTO companies VALUES (?, ?, 'Tecnologia', 'Pequena', 1)",
                     id("C" + grupo), "Empresa " + grupo + " " + prefixo);
-            jdbc.update("INSERT INTO departments VALUES (?, ?, ?)",
-                    id("D" + grupo), id("C" + grupo), "Engenharia " + grupo);
+            jdbc.update("""
+                    INSERT INTO departments (
+                        department_id, company_id, department_name, department_name_normalized
+                    ) VALUES (?, ?, ?, LOWER(?))
+                    """,
+                    id("D" + grupo), id("C" + grupo), "Engenharia " + grupo, "Engenharia " + grupo);
             jdbc.update("""
                     INSERT INTO employees (employee_id, company_id, department_id, job_role, seniority,
                                            hire_date, cost_center, active)
