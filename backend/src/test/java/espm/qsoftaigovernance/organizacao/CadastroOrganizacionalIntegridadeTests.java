@@ -366,6 +366,45 @@ class CadastroOrganizacionalIntegridadeTests {
     }
 
     @Test
+    void rejeitaDuplicidadeMesmoComEspacoUnicodeNasBordas() throws Exception {
+        var tokenAdmin = autenticarAdmin();
+        cadastrarEmpresa(tokenAdmin, empresaId(1), "Empresa Unicode");
+        cadastrarDepartamento(tokenAdmin, empresaId(1), departamentoId(1), "\u2002Engenharia\u2002");
+        cadastrarCargo(tokenAdmin, empresaId(1), cargoId(1), "\u2002Pessoa QA\u2002");
+
+        validarConflito(enviar(
+                "POST", caminhoEmpresa(empresaId(1)) + "/departamentos",
+                recursoNomePayload(departamentoId(2), "engenharia"), tokenAdmin
+        ), "CONFLITO_ORGANIZACIONAL");
+        validarConflito(enviar(
+                "POST", caminhoEmpresa(empresaId(1)) + "/cargos",
+                recursoNomePayload(cargoId(2), "PESSOA QA"), tokenAdmin
+        ), "CONFLITO_ORGANIZACIONAL");
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO departments (department_id, company_id, department_name, "
+                        + "department_name_normalized) VALUES (?, ?, ?, ?)",
+                departamentoId(2), empresaId(1), "\u2002engenharia", "engenharia"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO job_roles (job_role_id, company_id, job_role_name, "
+                        + "job_role_name_normalized) VALUES (?, ?, ?, ?)",
+                cargoId(2), empresaId(1), "\u2002PESSOA QA", "pessoa qa"
+        )).isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(contar(
+                "SELECT COUNT(*) FROM departments WHERE company_id = ? "
+                        + "AND department_name = ? AND department_name_normalized = ?",
+                empresaId(1), "Engenharia", "engenharia"
+        )).isOne();
+        assertThat(contar(
+                "SELECT COUNT(*) FROM job_roles WHERE company_id = ? "
+                        + "AND job_role_name = ? AND job_role_name_normalized = ?",
+                empresaId(1), "Pessoa QA", "pessoa qa"
+        )).isOne();
+    }
+
+    @Test
     void possuiConstraintsNomeadasParaAsRegrasDeUnicidade() {
         validarConstraint(
                 "uk_departments_tenant_id", "departments", "company_id", "department_id"
