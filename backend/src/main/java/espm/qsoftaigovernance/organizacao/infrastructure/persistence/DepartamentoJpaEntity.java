@@ -1,5 +1,7 @@
 package espm.qsoftaigovernance.organizacao.infrastructure.persistence;
 
+import espm.qsoftaigovernance.organizacao.domain.NormalizacaoNomeOrganizacional;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,7 +16,11 @@ import jakarta.persistence.UniqueConstraint;
         name = "departments",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_departments_tenant_id", columnNames = {"company_id", "department_id"}),
-                @UniqueConstraint(name = "uk_departments_company_name", columnNames = {"company_id", "department_name"})
+                @UniqueConstraint(name = "uk_departments_company_name", columnNames = {"company_id", "department_name"}),
+                @UniqueConstraint(
+                        name = "uk_departments_company_name_normalized",
+                        columnNames = {"company_id", "department_name_normalized"}
+                )
         }
 )
 public class DepartamentoJpaEntity {
@@ -32,6 +38,8 @@ public class DepartamentoJpaEntity {
 
     @Column(name = "active", nullable = false)
     private boolean ativo;
+    @Column(name = "department_name_normalized", nullable = false, length = 600)
+    private String nomeNormalizado;
 
     protected DepartamentoJpaEntity() {
     }
@@ -41,6 +49,7 @@ public class DepartamentoJpaEntity {
         this.empresa = empresa;
         this.nome = nome;
         this.ativo = true;
+        this.nomeNormalizado = NormalizacaoNomeOrganizacional.normalizar(nome);
     }
 
     public String getId() {
@@ -61,5 +70,6 @@ public class DepartamentoJpaEntity {
 
     public void atualizarNome(String nome) {
         this.nome = nome;
+        this.nomeNormalizado = NormalizacaoNomeOrganizacional.normalizar(nome);
     }
 }

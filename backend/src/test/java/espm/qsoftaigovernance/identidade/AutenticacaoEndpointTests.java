@@ -79,8 +79,9 @@ class AutenticacaoEndpointTests {
                 VALUES (?, 'Empresa Auth', 'Tecnologia', 'Pequena', 1)
                 """, empresaId());
         jdbcTemplate.update("""
-                INSERT INTO departments (department_id, company_id, department_name)
-                VALUES (?, ?, 'Engenharia')
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES (?, ?, 'Engenharia', 'engenharia')
                 """, departamentoId(), empresaId());
         jdbcTemplate.update("""
                 INSERT INTO employees (employee_id, company_id, department_id, job_role, seniority,
