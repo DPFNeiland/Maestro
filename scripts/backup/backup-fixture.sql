@@ -3,10 +3,10 @@ VALUES
     ('BKP-COMPANY-A', 'Backup Test A', 'Technology', 'small', 1),
     ('BKP-COMPANY-B', 'Backup Test B', 'Services', 'small', 1);
 
-INSERT INTO departments (department_id, company_id, department_name)
+INSERT INTO departments (department_id, company_id, department_name, department_name_normalized)
 VALUES
-    ('BKP-DEPT-A', 'BKP-COMPANY-A', 'Engineering'),
-    ('BKP-DEPT-B', 'BKP-COMPANY-B', 'Operations');
+    ('BKP-DEPT-A', 'BKP-COMPANY-A', 'Engineering', 'engineering'),
+    ('BKP-DEPT-B', 'BKP-COMPANY-B', 'Operations', 'operations');
 
 INSERT INTO employees (
     employee_id, company_id, department_id, job_role, seniority, hire_date, cost_center, active
