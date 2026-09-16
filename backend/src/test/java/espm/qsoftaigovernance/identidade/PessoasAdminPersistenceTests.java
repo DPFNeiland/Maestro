@@ -41,10 +41,16 @@ class PessoasAdminPersistenceTests {
         sufixo = UUID.randomUUID().toString().substring(0, 8);
         jdbc.update("INSERT INTO companies (company_id, company_name, industry, company_size, employee_count) VALUES (?, ?, ?, ?, ?)",
                 empresaId(), "Empresa Pessoas", "Tecnologia", "Média", 1);
-        jdbc.update("INSERT INTO departments (department_id, company_id, department_name) VALUES (?, ?, ?)",
-                departamentoId(), empresaId(), "Engenharia");
-        jdbc.update("INSERT INTO job_roles (job_role_id, company_id, job_role_name) VALUES (?, ?, ?)",
-                cargoId(), empresaId(), "Desenvolvedora Backend");
+        jdbc.update("""
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES (?, ?, ?, ?)
+                """, departamentoId(), empresaId(), "Engenharia", "engenharia");
+        jdbc.update("""
+                INSERT INTO job_roles (
+                    job_role_id, company_id, job_role_name, job_role_name_normalized
+                ) VALUES (?, ?, ?, ?)
+                """, cargoId(), empresaId(), "Desenvolvedora Backend", "desenvolvedora backend");
     }
 
     @AfterEach
