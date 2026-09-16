@@ -323,6 +323,7 @@
                                 <include>**/CadastroOrganizacionalPostgreSqlIT.java</include>
                                 <include>**/ConsumoIaPostgreSqlIT.java</include>
                                 <include>**/ConsumoIaEndpointPostgreSqlIT.java</include>
+                                <include>**/RbacMultiTenantPostgreSqlIT.java</include>
                             </includes>
                         </configuration>
                         <executions>

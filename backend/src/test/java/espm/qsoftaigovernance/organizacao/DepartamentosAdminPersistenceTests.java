@@ -1,6 +1,7 @@
 package espm.qsoftaigovernance.organizacao;
 
 import espm.qsoftaigovernance.identidade.application.AdministrarUsuarioUseCase;
+import espm.qsoftaigovernance.identidade.application.GerenciarGerenteUseCase;
 import espm.qsoftaigovernance.identidade.application.PapelAcesso;
 import espm.qsoftaigovernance.organizacao.application.AdministrarDepartamentosUseCase;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +29,7 @@ class DepartamentosAdminPersistenceTests {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AdministrarDepartamentosUseCase departamentos;
     @Autowired private AdministrarUsuarioUseCase usuarios;
+    @Autowired private GerenciarGerenteUseCase gerentes;
 
     private String sufixo;
 
@@ -46,6 +48,8 @@ class DepartamentosAdminPersistenceTests {
     @AfterEach
     void limpar() {
         jdbc.update("UPDATE departments SET manager_user_id = NULL WHERE department_id = ?", departamentoId());
+        jdbc.update("DELETE FROM department_primary_managers WHERE manager_id = ?", gerenteId());
+        jdbc.update("DELETE FROM department_managers WHERE manager_id = ?", gerenteId());
         jdbc.update("DELETE FROM auth_users WHERE user_id = ?", gerenteId());
         jdbc.update("DELETE FROM employees WHERE employee_id = ?", gerenteId());
         jdbc.update("DELETE FROM job_roles WHERE job_role_id = ?", cargoId());
@@ -63,8 +67,11 @@ class DepartamentosAdminPersistenceTests {
 
         usuarios.cadastrar(new AdministrarUsuarioUseCase.CadastrarUsuario(
                 gerenteId(), empresaId(), departamentoId(), cargoId(), "Sênior", LocalDate.of(2024, 3, 1),
-                "CC-ENG", "Gerente Principal", emailGerente(), "senha-temporaria-segura", PapelAcesso.MANAGER, true
+                "CC-ENG", "Gerente Principal", emailGerente(), "senha-temporaria-segura", PapelAcesso.TENANT_USER, true
         ));
+        gerentes.promover(
+                empresaId(), new GerenciarGerenteUseCase.PromoverGerente(gerenteId(), true)
+        );
 
         var atualizado = departamentos.atualizar(
                 empresaId(), departamentoId(), new AdministrarDepartamentosUseCase.SalvarDepartamento(

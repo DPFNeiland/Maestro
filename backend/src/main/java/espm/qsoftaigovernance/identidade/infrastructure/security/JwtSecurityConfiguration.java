@@ -40,7 +40,8 @@ public class JwtSecurityConfiguration {
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JwtAuthenticationConverter jwtAuthenticationConverter
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            AcessoNegadoAuditHandler acessoNegadoAuditHandler
     ) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -48,14 +49,22 @@ public class JwtSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/api/login", "/api/refresh", "/api/logout").permitAll()
                         .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/empresas/*/departamentos/*/funcionarios",
+                                "/api/v1/empresas/*/departamentos/*/funcionarios/*",
+                                "/api/v1/empresas/*/departamentos/*/funcionarios/*/consumos-ia")
+                        .hasRole(PapelAcesso.MANAGER.name())
                         .requestMatchers("/api/v1/empresas/**")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/admin/authentication-events")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/v1/importacoes/**", "/api/v1/consumos-ia/**")
+                        .hasRole(PapelAcesso.TENANT_USER.name())
+                        .anyRequest().denyAll()
                 )
+                .exceptionHandling(exceptions -> exceptions.accessDeniedHandler(acessoNegadoAuditHandler))
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(
                         jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
                 ));

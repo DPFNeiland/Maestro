@@ -66,11 +66,11 @@ class PessoasAdminPersistenceTests {
     void criaListaFiltraEAdministraPessoaComDadosPersistidos() {
         usuarios.cadastrar(new AdministrarUsuarioUseCase.CadastrarUsuario(
                 usuarioId(), empresaId(), departamentoId(), cargoId(), "Pleno", LocalDate.of(2025, 2, 3),
-                "CC-ENG", "Ana Souza", email(), "senha-temporaria-segura", PapelAcesso.MANAGER, true
+                "CC-ENG", "Ana Souza", email(), "senha-temporaria-segura", PapelAcesso.TENANT_ADMIN, true
         ));
 
         var resultado = pessoas.listar(new ConsultarPessoasAdminUseCase.Filtro(
-                "ana", List.of(PapelAcesso.MANAGER), List.of(departamentoId()), List.of(cargoId()),
+                "ana", List.of(PapelAcesso.TENANT_ADMIN), List.of(departamentoId()), List.of(cargoId()),
                 true, 0, 20, "nome", true
         ));
 
@@ -81,7 +81,7 @@ class PessoasAdminPersistenceTests {
             assertThat(pessoa.empresaNome()).isEqualTo("Empresa Pessoas");
             assertThat(pessoa.departamentoNome()).isEqualTo("Engenharia");
             assertThat(pessoa.cargoNome()).isEqualTo("Desenvolvedora Backend");
-            assertThat(pessoa.perfil()).isEqualTo(PapelAcesso.MANAGER);
+            assertThat(pessoa.perfil()).isEqualTo(PapelAcesso.TENANT_ADMIN);
             assertThat(pessoa.ativo()).isTrue();
         });
         assertThat(pessoas.catalogos().empresas()).extracting(ConsultarPessoasAdminUseCase.Opcao::id)
