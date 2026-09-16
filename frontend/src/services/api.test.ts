@@ -8,7 +8,8 @@ describe('apiRequest', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    useAuthStore.setState({ token: null });
+    sessionStorage.clear();
+    useAuthStore.setState({ token: null, user: null, initialized: true });
   });
 
   afterEach(() => {
@@ -115,5 +116,33 @@ describe('apiRequest', () => {
     fetchMock.mockRejectedValue(abortError);
 
     await expect(apiRequest('/api/teste')).rejects.toBe(abortError);
+  });
+
+  it('renova a sessão uma vez após 401 e repete a requisição com o novo token', async () => {
+    const payload = btoa(JSON.stringify({
+      sub: 'EMP-1', company_id: 'COMP-1', roles: ['TENANT_USER'],
+      exp: Math.floor(Date.now() / 1000) + 300,
+    })).replace(/=+$/, '');
+    const accessToken = `e30.${payload}.assinatura`;
+    useAuthStore.setState({ token: 'token-expirado' });
+    sessionStorage.setItem('maestro.refreshToken', 'refresh-antigo');
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'Expirado' }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken,
+        refreshToken: 'refresh-novo',
+        tokenType: 'Bearer',
+        accessTokenExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+        refreshTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await expect(apiRequest('/api/protegido')).resolves.toEqual({ ok: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const refreshBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(refreshBody).toEqual({ refreshToken: 'refresh-antigo' });
+    expect((fetchMock.mock.calls[2][1].headers as Headers).get('Authorization')).toBe(`Bearer ${accessToken}`);
+    expect(sessionStorage.getItem('maestro.refreshToken')).toBe('refresh-novo');
   });
 });

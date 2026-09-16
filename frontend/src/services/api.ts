@@ -5,6 +5,7 @@
  * repetir `fetch`, headers e tratamento de erros em cada arquivo.
  */
 import { useAuthStore } from '../store/authStore';
+import { refreshSession } from './session';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? '';
 
@@ -65,10 +66,11 @@ function isJsonBody(body: BodyInit | null | undefined) {
 export interface ApiRequestOptions extends RequestInit {
   parseResponse?: (response: Response) => Promise<unknown>;
   authenticated?: boolean;
+  retryOnUnauthorized?: boolean;
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { parseResponse, authenticated = true, ...requestOptions } = options;
+  const { parseResponse, authenticated = true, retryOnUnauthorized = true, ...requestOptions } = options;
   const token = authenticated ? useAuthStore.getState().token : null;
   const headers = new Headers(requestOptions.headers);
 
@@ -120,6 +122,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
           error,
         );
       }
+    }
+  }
+
+  if (response.status === 401 && authenticated && retryOnUnauthorized) {
+    try {
+      await refreshSession();
+      return apiRequest<T>(path, { ...options, retryOnUnauthorized: false });
+    } catch {
+      throw new ApiError(getErrorMessage(response.status, payload), response.status, payload);
     }
   }
 
