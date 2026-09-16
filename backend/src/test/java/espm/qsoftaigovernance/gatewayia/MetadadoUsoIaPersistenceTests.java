@@ -62,8 +62,9 @@ class MetadadoUsoIaPersistenceTests {
                 ) VALUES (?, 'Empresa Metadados', 'Tecnologia', 'Pequena', 1)
                 """, TENANT);
         jdbcTemplate.update("""
-                INSERT INTO departments (department_id, company_id, department_name)
-                VALUES ('META-D01', ?, 'Engenharia')
+                INSERT INTO departments (
+                    department_id, company_id, department_name, department_name_normalized
+                ) VALUES ('META-D01', ?, 'Engenharia', 'engenharia')
                 """, TENANT);
         jdbcTemplate.update("""
                 INSERT INTO employees (
