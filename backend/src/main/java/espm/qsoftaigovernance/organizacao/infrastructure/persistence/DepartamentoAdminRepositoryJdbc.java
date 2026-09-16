@@ -10,6 +10,7 @@ import espm.qsoftaigovernance.organizacao.application.AdministrarDepartamentosUs
 import espm.qsoftaigovernance.organizacao.application.ConflitoOrganizacionalException;
 import espm.qsoftaigovernance.organizacao.application.RecursoOrganizacionalNaoEncontradoException;
 import espm.qsoftaigovernance.organizacao.application.spi.DepartamentoAdminRepository;
+import espm.qsoftaigovernance.organizacao.domain.NormalizacaoNomeOrganizacional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -98,9 +99,12 @@ public class DepartamentoAdminRepositoryJdbc implements DepartamentoAdminReposit
     public DepartamentoResumo criar(String id, String empresaId, String nome, String gerenteId, boolean ativo) {
         try {
             jdbc.sql("""
-                    INSERT INTO departments (department_id, company_id, department_name, manager_user_id, active)
-                    VALUES (:id, :empresaId, :nome, :gerenteId, :ativo)
+                    INSERT INTO departments (
+                        department_id, company_id, department_name, department_name_normalized,
+                        manager_user_id, active
+                    ) VALUES (:id, :empresaId, :nome, :nomeNormalizado, :gerenteId, :ativo)
                     """).param("id", id).param("empresaId", empresaId).param("nome", nome)
+                    .param("nomeNormalizado", NormalizacaoNomeOrganizacional.normalizar(nome))
                     .param("gerenteId", gerenteId).param("ativo", ativo).update();
         } catch (DataIntegrityViolationException exception) {
             throw new ConflitoOrganizacionalException(exception);
@@ -115,9 +119,12 @@ public class DepartamentoAdminRepositoryJdbc implements DepartamentoAdminReposit
         try {
             var atualizados = jdbc.sql("""
                     UPDATE departments
-                    SET department_name = :nome, manager_user_id = :gerenteId, active = :ativo
+                    SET department_name = :nome, department_name_normalized = :nomeNormalizado,
+                        manager_user_id = :gerenteId, active = :ativo
                     WHERE company_id = :empresaId AND department_id = :id
-                    """).param("nome", nome).param("gerenteId", gerenteId).param("ativo", ativo)
+                    """).param("nome", nome)
+                    .param("nomeNormalizado", NormalizacaoNomeOrganizacional.normalizar(nome))
+                    .param("gerenteId", gerenteId).param("ativo", ativo)
                     .param("empresaId", empresaId).param("id", id).update();
             if (atualizados == 0) throw naoEncontrado();
         } catch (DataIntegrityViolationException exception) {
