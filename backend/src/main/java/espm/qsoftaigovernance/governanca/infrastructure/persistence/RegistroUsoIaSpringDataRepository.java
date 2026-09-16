@@ -39,4 +39,33 @@ public interface RegistroUsoIaSpringDataRepository
             @Param("fimExclusivo") LocalDateTime fimExclusivo,
             Pageable pageable
     );
+
+    @Query(value = """
+            SELECT registro
+            FROM RegistroUsoIaJpaEntity registro
+            JOIN FETCH registro.ferramenta
+            JOIN FETCH registro.modelo
+            WHERE registro.empresaId = :empresaId
+              AND registro.departamentoId = :departamentoId
+              AND registro.colaboradorId = :funcionarioId
+              AND registro.ocorridoEm >= :inicioInclusivo
+              AND registro.ocorridoEm < :fimExclusivo
+            ORDER BY registro.ocorridoEm, registro.id
+            """, countQuery = """
+            SELECT COUNT(registro)
+            FROM RegistroUsoIaJpaEntity registro
+            WHERE registro.empresaId = :empresaId
+              AND registro.departamentoId = :departamentoId
+              AND registro.colaboradorId = :funcionarioId
+              AND registro.ocorridoEm >= :inicioInclusivo
+              AND registro.ocorridoEm < :fimExclusivo
+            """)
+    Page<RegistroUsoIaJpaEntity> buscarPorFuncionarioEDepartamento(
+            @Param("empresaId") String empresaId,
+            @Param("departamentoId") String departamentoId,
+            @Param("funcionarioId") String funcionarioId,
+            @Param("inicioInclusivo") LocalDateTime inicioInclusivo,
+            @Param("fimExclusivo") LocalDateTime fimExclusivo,
+            Pageable pageable
+    );
 }

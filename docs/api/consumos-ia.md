@@ -15,8 +15,9 @@ integridade das referências e unicidade do identificador.
 Todas as operações exigem um access token JWT. O backend compara o `empresaId`
 do payload ou da query string com o claim `company_id`; diferenças retornam
 `403 Forbidden`. A conta global `PLATFORM_ADMIN` não acessa dados de consumo.
-RBAC por departamento e recurso continua pendente conforme a
-[ADR-005](../architecture/adr/ADR-005-autenticacao-jwt-rbac.md).
+O perfil `MANAGER` consulta somente o consumo dos funcionários de seu departamento
+pelo endpoint documentado no
+[contrato de RBAC e isolamento multi-tenant](rbac-multi-tenant.md).
 Perfis que não incluem `dev` ou `test` não registram este controller.
 
 Não são adicionados carga de CSV, cadastro de referências,
