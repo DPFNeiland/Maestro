@@ -24,6 +24,9 @@ public class UsuarioAutenticacaoJpaEntity {
     @Column(name = "email_normalized", nullable = false, unique = true, length = 320)
     private String emailNormalizado;
 
+    @Column(name = "full_name", nullable = false, length = 200)
+    private String nomeCompleto;
+
     @Column(name = "password_hash", nullable = false, length = 255)
     private String senhaHash;
 
@@ -49,6 +52,7 @@ public class UsuarioAutenticacaoJpaEntity {
     public UsuarioAutenticacaoJpaEntity(
             String id,
             String empresaId,
+            String nomeCompleto,
             String emailNormalizado,
             String senhaHash,
             boolean ativo,
@@ -56,6 +60,7 @@ public class UsuarioAutenticacaoJpaEntity {
     ) {
         this.id = id;
         this.empresaId = empresaId;
+        this.nomeCompleto = nomeCompleto;
         this.emailNormalizado = emailNormalizado;
         this.senhaHash = senhaHash;
         this.ativo = ativo;
@@ -72,6 +77,10 @@ public class UsuarioAutenticacaoJpaEntity {
 
     public String getEmailNormalizado() {
         return emailNormalizado;
+    }
+
+    public String getNomeCompleto() {
+        return nomeCompleto;
     }
 
     public String getSenhaHash() {
@@ -108,7 +117,10 @@ public class UsuarioAutenticacaoJpaEntity {
         atualizarProtecaoLogin(0, null, null);
     }
 
-    public void atualizarCadastro(String emailNormalizado, String senhaHash, boolean ativo, PapelAcesso papel) {
+    public void atualizarCadastro(
+            String nomeCompleto, String emailNormalizado, String senhaHash, boolean ativo, PapelAcesso papel
+    ) {
+        this.nomeCompleto = nomeCompleto;
         this.emailNormalizado = emailNormalizado;
         if (senhaHash != null) {
             this.senhaHash = senhaHash;

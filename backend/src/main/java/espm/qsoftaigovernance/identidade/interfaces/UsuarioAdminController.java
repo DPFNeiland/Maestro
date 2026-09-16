@@ -69,6 +69,7 @@ public class UsuarioAdminController {
             @NotBlank @Size(max = 50) String senioridade,
             @NotNull LocalDate dataContratacao,
             @Size(max = 100) String centroCusto,
+            @Size(max = 200) String nomeCompleto,
             @NotBlank @Email @Size(max = 320) String email,
             @NotBlank String senha,
             @NotNull PapelAcesso perfil,
@@ -77,7 +78,7 @@ public class UsuarioAdminController {
         AdministrarUsuarioUseCase.CadastrarUsuario paraComando(String empresaId) {
             return new AdministrarUsuarioUseCase.CadastrarUsuario(
                     id, empresaId, departamentoId, cargoId, senioridade, dataContratacao,
-                    centroCusto, email, senha, perfil, ativo
+                    centroCusto, nomeCompleto, email, senha, perfil, ativo
             );
         }
     }
@@ -88,6 +89,7 @@ public class UsuarioAdminController {
             @NotBlank @Size(max = 50) String senioridade,
             @NotNull LocalDate dataContratacao,
             @Size(max = 100) String centroCusto,
+            @Size(max = 200) String nomeCompleto,
             @NotBlank @Email @Size(max = 320) String email,
             String senha,
             @NotNull PapelAcesso perfil,
@@ -96,7 +98,7 @@ public class UsuarioAdminController {
         AdministrarUsuarioUseCase.AtualizarUsuario paraComando() {
             return new AdministrarUsuarioUseCase.AtualizarUsuario(
                     departamentoId, cargoId, senioridade, dataContratacao,
-                    centroCusto, email, senha, perfil, ativo
+                    centroCusto, nomeCompleto, email, senha, perfil, ativo
             );
         }
     }
