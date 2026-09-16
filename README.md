@@ -17,9 +17,9 @@ O repositório já contém uma aplicação backend executável, não apenas o pl
 - endpoints POST e GET, consulta por empresa/período, paginação e contratos JSON de sucesso e erro;
 - testes de arquitetura, regras de negócio, persistência e contratos HTTP, incluindo integração com PostgreSQL e workflow de CI.
 
-O frontend React, a importação completa dos CSVs, os dashboards e o cálculo dos indicadores **ainda não estão implementados**. A autenticação JWT e o primeiro adapter de provedor de IA já existem; RBAC detalhado, endpoint público do gateway e avaliação de risco/custo permanecem pendentes.
+O frontend React, a importação completa dos CSVs, os dashboards e o cálculo dos indicadores **ainda não estão implementados**. A autenticação JWT, o isolamento multiempresa, o RBAC administrativo e gerencial e o primeiro adapter de provedor de IA já existem; os demais perfis, o endpoint público do gateway e a avaliação de risco/custo permanecem pendentes.
 
-**Uso atual: desenvolvimento e demonstração local.** A API possui autenticação, mas ainda não deve ser publicada na rede enquanto o RBAC detalhado permanece pendente.
+**Uso atual: desenvolvimento e demonstração local.** Os endpoints implementados possuem autorização explícita e negação por padrão, mas a publicação em rede continua condicionada à conclusão dos demais módulos e perfis do MVP.
 
 ## Problema
 
@@ -164,7 +164,7 @@ Os oito módulos já estruturados em `backend/src/main/java/espm/qsoftaigovernan
 
 | Módulo | Responsabilidade e implementação atual |
 | --- | --- |
-| `identidade` | Ciclo JWT, refresh/logout, administrador global, bloqueio de login e escopo empresarial implementados; RBAC detalhado por departamento/recurso permanece pendente. |
+| `identidade` | Ciclo JWT, refresh/logout, administrador global, bloqueio de login, isolamento empresarial e RBAC de `PLATFORM_ADMIN`, `TENANT_USER` e `MANAGER` implementados. |
 | `organizacao` | Empresas, departamentos, colaboradores e projetos mapeados em JPA; exemplo estrutural de consulta. |
 | `ingestao` | Estrutura e normalizadores da base tratada; importação recorrente, lotes e rastreabilidade pendentes. |
 | `gatewayia` | Porta independente de fornecedor e adapter da OpenAI implementados; endpoint público e avaliação de risco/custo pendentes. |
@@ -397,13 +397,22 @@ A senha deve possuir entre 12 e 72 bytes UTF-8. Essa conta recebe o papel
 `PLATFORM_ADMIN`, sem vínculo com empresa, e servirá ao cadastro administrativo
 de empresas em endpoint próprio de uma task posterior.
 
-Contas corporativas recebem o papel `TENANT_USER`. Por padrão, cinco falhas em
+Contas corporativas são criadas com o papel `TENANT_USER` e podem ser promovidas a
+`MANAGER` por um `PLATFORM_ADMIN`. O gerente consulta somente funcionários e consumos
+de IA de seu departamento; sua lotação atual é conferida no banco a cada acesso.
+Por padrão, cinco falhas em
 15 minutos bloqueiam a conta por 15 minutos; limiar, janela e duração são
 configuráveis por ambiente. Login, refresh, logout, bloqueios e revogações são
 registrados em `authentication_login_events`, sem senhas ou tokens. A consulta
 técnica `GET /api/admin/authentication-events` é exclusiva do administrador
 global. A regra completa e os filtros estão no
-[contrato de autenticação, bloqueio e auditoria](docs/api/autenticacao.md).
+[contrato de autenticação, bloqueio e auditoria](docs/api/autenticacao.md). A matriz
+de autorização e os endpoints gerenciais estão no
+[contrato de RBAC e isolamento multi-tenant](docs/api/rbac-multi-tenant.md).
+
+O papel e a situação atuais dos usuários corporativos são conferidos no banco nos
+limites de tenant. Mudanças administrativas revogam refresh tokens, e tentativas de
+autorização negadas são registradas na trilha técnica sem armazenar o JWT.
 
 ## Gateway de IA
 
@@ -447,11 +456,12 @@ Payload completo, campos obrigatórios, filtros, limites, exemplos de respostas 
 
 ### Proteções atuais e limite de uso
 
-Os endpoints de consumo continuam disponíveis somente nos perfis `dev` e `test`.
+Os endpoints gerais de consumo continuam disponíveis somente nos perfis `dev` e `test`.
 O backend compara o `empresaId` solicitado com o `company_id` do JWT; contas de
 outra empresa e o administrador global não acessam dados corporativos por essa API.
-O perfil `dev` permanece em `127.0.0.1` até que todos os módulos implementem o
-RBAC detalhado e a autorização por recurso previstos na ADR-005.
+O endpoint gerencial de leitura está disponível nos demais perfis, mas exige `MANAGER`
+e restringe empresa, departamento e funcionário pelo vínculo persistido. Rotas sem
+regra explícita são negadas por padrão, conforme a ADR-005.
 
 ### Princípios do MVP
 

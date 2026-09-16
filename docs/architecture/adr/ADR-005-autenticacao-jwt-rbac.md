@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Aceito |
 | Data da decisão | 26/08/2026 |
-| Última atualização | 31/08/2026 |
+| Última atualização | 16/09/2026 |
 | Responsáveis | Rodrigo Neiland e Equipe Ananditos |
 | Escopo | Autenticação e autorização da Aplicação Web e da API |
 | Substitui | Não se aplica |
@@ -41,6 +41,16 @@ A autorização utilizará RBAC, inicialmente com os papéis:
 * `MANAGER`;
 * `DIRECTOR`;
 * `ADMIN`.
+
+No incremento SUI-279, os nomes técnicos disponíveis são `PLATFORM_ADMIN`,
+`TENANT_USER` e `MANAGER`. `PLATFORM_ADMIN` administra o cadastro organizacional;
+`TENANT_USER` opera os fluxos corporativos já publicados; e `MANAGER` possui leitura
+restrita aos funcionários e consumos de IA do seu departamento. Os perfis de diretor
+e colaborador com visão individual continuam como evolução posterior do produto.
+
+O vínculo gerencial não é confiado somente ao JWT. Empresa, departamento atual e
+situação ativa são consultados no banco em cada operação gerencial, de modo que uma
+transferência revoga imediatamente o acesso ao departamento anterior.
 
 O papel do usuário não será suficiente isoladamente. A aplicação também verificará:
 
@@ -130,3 +140,4 @@ Para o negócio, a decisão protege informações corporativas e individuais e m
 | --- | --- | --- | --- | --- |
 | 26/08/2026 | 0.1 | Rodrigo Neiland | Não registrado | Registro inicial |
 | 31/08/2026 | 1.0 | Equipe Ananditos | A definir | Documento padronizado e frontend React explicitado |
+| 16/09/2026 | 1.1 | Equipe Ananditos | A definir | Papéis técnicos e escopo gerencial da SUI-279 registrados |
