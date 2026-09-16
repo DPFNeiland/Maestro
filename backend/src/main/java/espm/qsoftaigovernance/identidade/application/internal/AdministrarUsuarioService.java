@@ -37,6 +37,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
             throw invalido("Os dados do usuário são obrigatórios");
         }
         validarPerfil(comando.perfil());
+        var nome = nome(comando.nomeCompleto(), comando.id());
         var email = email(comando.email());
         var senha = senhaObrigatoria(comando.senha());
         var colaborador = organizacao.cadastrarColaborador(
@@ -47,7 +48,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 )
         );
         var usuario = usuarios.criar(
-                colaborador.id(), colaborador.empresa().id(), email, senha, comando.ativo(), comando.perfil()
+                colaborador.id(), colaborador.empresa().id(), nome, email, senha, comando.ativo(), comando.perfil()
         );
         return detalhar(usuario, colaborador);
     }
@@ -59,6 +60,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
             throw invalido("Os dados do usuário são obrigatórios");
         }
         validarPerfil(comando.perfil());
+        var nome = nome(comando.nomeCompleto(), usuarioId);
         var colaborador = organizacao.atualizarColaborador(
                 empresaId,
                 usuarioId,
@@ -68,7 +70,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 )
         );
         var usuario = usuarios.atualizar(
-                colaborador.id(), colaborador.empresa().id(), email(comando.email()),
+                colaborador.id(), colaborador.empresa().id(), nome, email(comando.email()),
                 senhaOpcional(comando.senha()), comando.ativo(), comando.perfil()
         );
         return detalhar(usuario, colaborador);
@@ -88,12 +90,25 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         return Optional.of(detalhar(usuario.orElseThrow(), colaborador.orElseThrow()));
     }
 
+    @Override
+    @Transactional
+    public void alterarStatus(String empresaId, String usuarioId, boolean ativo) {
+        usuarios.alterarStatus(empresaId, usuarioId, ativo);
+    }
+
+    @Override
+    @Transactional
+    public void redefinirSenha(String empresaId, String usuarioId, String senha) {
+        usuarios.redefinirSenha(empresaId, usuarioId, senhaObrigatoria(senha));
+    }
+
     private static UsuarioDetalhe detalhar(
             UsuarioAdministracaoRepository.Usuario usuario,
             EstruturaOrganizacionalUseCase.Colaborador colaborador
     ) {
         return new UsuarioDetalhe(
-                usuario.id(), usuario.email(), colaborador.empresa(), colaborador.departamento(), colaborador.cargo(),
+                usuario.id(), usuario.nomeCompleto(), usuario.email(), colaborador.empresa(),
+                colaborador.departamento(), colaborador.cargo(),
                 colaborador.senioridade(), colaborador.dataContratacao(), colaborador.centroCusto(),
                 usuario.perfil(), usuario.ativo()
         );
@@ -106,6 +121,16 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         var normalizado = valor.strip().toLowerCase(Locale.ROOT);
         if (normalizado.length() > 320 || !normalizado.contains("@")) {
             throw invalido("O e-mail é inválido");
+        }
+        return normalizado;
+    }
+
+    private static String nome(String valor, String identificador) {
+        var normalizado = valor == null || valor.isBlank()
+                ? identificador
+                : valor.strip().replaceAll("\\s+", " ");
+        if (normalizado.length() > 200) {
+            throw invalido("O nome completo deve possuir no máximo 200 caracteres");
         }
         return normalizado;
     }

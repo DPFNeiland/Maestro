@@ -5,6 +5,7 @@ import espm.qsoftaigovernance.identidade.application.UsuarioDuplicadoException;
 import espm.qsoftaigovernance.identidade.application.UsuarioNaoEncontradoException;
 import espm.qsoftaigovernance.identidade.application.spi.UsuarioAdministracaoRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Repository;
 
@@ -15,19 +16,23 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
 
     private final UsuarioAutenticacaoSpringDataRepository usuarios;
     private final PasswordEncoder passwordEncoder;
+    private final JdbcClient jdbc;
 
     public UsuarioAdministracaoRepositoryJpa(
             UsuarioAutenticacaoSpringDataRepository usuarios,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            JdbcClient jdbc
     ) {
         this.usuarios = usuarios;
         this.passwordEncoder = passwordEncoder;
+        this.jdbc = jdbc;
     }
 
     @Override
     public Usuario criar(
             String id,
             String empresaId,
+            String nomeCompleto,
             String emailNormalizado,
             String senha,
             boolean ativo,
@@ -38,7 +43,7 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
         }
         try {
             return mapear(usuarios.saveAndFlush(new UsuarioAutenticacaoJpaEntity(
-                    id, empresaId, emailNormalizado, passwordEncoder.encode(senha), ativo, perfil
+                    id, empresaId, nomeCompleto, emailNormalizado, passwordEncoder.encode(senha), ativo, perfil
             )));
         } catch (DataIntegrityViolationException exception) {
             throw new UsuarioDuplicadoException(exception);
@@ -49,6 +54,7 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
     public Usuario atualizar(
             String id,
             String empresaId,
+            String nomeCompleto,
             String emailNormalizado,
             String senha,
             boolean ativo,
@@ -61,6 +67,7 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
                     throw new UsuarioDuplicadoException();
                 });
         usuario.atualizarCadastro(
+                nomeCompleto,
                 emailNormalizado,
                 senha == null ? null : passwordEncoder.encode(senha),
                 ativo,
@@ -78,9 +85,33 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
         return usuarios.findByIdAndEmpresaId(id, empresaId).map(UsuarioAdministracaoRepositoryJpa::mapear);
     }
 
+    @Override
+    public void alterarStatus(String empresaId, String id, boolean ativo) {
+        var usuario = usuarios.findByIdAndEmpresaId(id, empresaId).orElseThrow(UsuarioNaoEncontradoException::new);
+        usuario.atualizarCadastro(
+                usuario.getNomeCompleto(), usuario.getEmailNormalizado(), null, ativo, usuario.getPapel()
+        );
+        usuarios.saveAndFlush(usuario);
+        jdbc.sql("UPDATE employees SET active = :ativo WHERE employee_id = :id AND company_id = :empresaId")
+                .param("ativo", ativo)
+                .param("id", id)
+                .param("empresaId", empresaId)
+                .update();
+    }
+
+    @Override
+    public void redefinirSenha(String empresaId, String id, String senha) {
+        var usuario = usuarios.findByIdAndEmpresaId(id, empresaId).orElseThrow(UsuarioNaoEncontradoException::new);
+        usuario.atualizarCadastro(
+                usuario.getNomeCompleto(), usuario.getEmailNormalizado(), passwordEncoder.encode(senha),
+                usuario.isAtivo(), usuario.getPapel()
+        );
+        usuarios.saveAndFlush(usuario);
+    }
+
     private static Usuario mapear(UsuarioAutenticacaoJpaEntity usuario) {
         return new Usuario(
-                usuario.getId(), usuario.getEmpresaId(), usuario.getEmailNormalizado(),
+                usuario.getId(), usuario.getEmpresaId(), usuario.getNomeCompleto(), usuario.getEmailNormalizado(),
                 usuario.isAtivo(), usuario.getPapel()
         );
     }

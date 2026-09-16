@@ -12,9 +12,11 @@ interface SidebarProps {
   items: NavigationItem[];
   isMobileOpen: boolean;
   onClose: () => void;
+  sectionTitle?: string;
+  sectionDescription?: string;
 }
 
-export function Sidebar({ items, isMobileOpen, onClose }: SidebarProps) {
+export function Sidebar({ items, isMobileOpen, onClose, sectionTitle, sectionDescription }: SidebarProps) {
   return (
     <>
       {isMobileOpen && (
@@ -26,7 +28,7 @@ export function Sidebar({ items, isMobileOpen, onClose }: SidebarProps) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col bg-maestro-navy text-white shadow-2xl transition-transform duration-200 lg:relative lg:z-auto lg:translate-x-0 lg:shadow-none ${isMobileOpen ? 'translate-x-0' : ''}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-maestro-navy text-white shadow-2xl transition-transform duration-200 lg:relative lg:z-auto lg:translate-x-0 lg:shadow-none ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex h-20 shrink-0 items-center justify-between border-b border-white/10 px-7">
           <span className="font-poppins text-[26px] font-semibold tracking-[-0.05em]">
@@ -43,6 +45,12 @@ export function Sidebar({ items, isMobileOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-4 py-5" aria-label="Navegação principal">
+          {sectionTitle && (
+            <div className="mb-5 px-4">
+              <p className="font-poppins text-base font-semibold text-white">{sectionTitle}</p>
+              <p className="mt-1 text-xs text-white/45">{sectionDescription}</p>
+            </div>
+          )}
           <ul className="space-y-1.5">
             {items.map((item) => {
               const Icon = item.icon;

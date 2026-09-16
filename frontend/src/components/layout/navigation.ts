@@ -7,9 +7,11 @@ import {
   BarChart3,
   Bot,
   Building2,
+  ChartNoAxesCombined,
   CreditCard,
   FileUp,
   Gauge,
+  IdCard,
   LayoutDashboard,
   Lightbulb,
   ShieldCheck,
@@ -26,17 +28,58 @@ export interface NavigationItem {
   disabled?: boolean;
 }
 
+export type AdminNavigationSectionId = 'administration' | 'analytics';
+
+export interface AdminNavigationSection {
+  id: AdminNavigationSectionId;
+  label: string;
+  description: string;
+  defaultTo: string;
+  items: NavigationItem[];
+}
+
+export const adminNavigationSections: AdminNavigationSection[] = [
+  {
+    id: 'administration',
+    label: 'Administração',
+    description: 'Estrutura e acessos',
+    defaultTo: '/admin/pessoas',
+    items: [
+      { label: 'Pessoas e acessos', icon: UsersRound, to: '/admin/pessoas' },
+      { label: 'Departamentos', icon: Building2, to: '/admin/departamentos' },
+      { label: 'Cargos e funções', icon: IdCard, disabled: true },
+      { label: 'Políticas de acesso', icon: ShieldCheck, disabled: true },
+      { label: 'Importações', icon: FileUp, disabled: true },
+    ],
+  },
+  {
+    id: 'analytics',
+    label: 'Análise',
+    description: 'Indicadores e desempenho',
+    defaultTo: '/admin/dashboard',
+    items: [
+      { label: 'Visão geral', icon: LayoutDashboard, to: '/admin/dashboard' },
+      { label: 'Uso e adoção', icon: ChartNoAxesCombined, disabled: true },
+      { label: 'Produtividade', icon: Gauge, disabled: true },
+      { label: 'Custos e ROI', icon: BarChart3, disabled: true },
+      { label: 'Riscos e conformidade', icon: TriangleAlert, disabled: true },
+    ],
+  },
+];
+
+export function adminSectionForPath(pathname: string) {
+  return adminNavigationSections.find((section) =>
+    section.items.some((item) => item.to && (pathname === item.to || pathname.startsWith(`${item.to}/`))),
+  ) ?? adminNavigationSections[0];
+}
+
 /**
  * Only dashboard routes are live at this stage. The remaining entries make
  * the information architecture explicit without creating empty pages.
  */
 export const navigationByRole: Record<UserRole, NavigationItem[]> = {
   ADMIN: [
-    { label: 'Visão geral', icon: LayoutDashboard, to: '/admin/dashboard' },
-    { label: 'Usuários', icon: UsersRound, disabled: true },
-    { label: 'Departamentos', icon: Building2, disabled: true },
-    { label: 'Políticas', icon: ShieldCheck, disabled: true },
-    { label: 'Importações', icon: FileUp, disabled: true },
+    ...adminNavigationSections[0].items,
   ],
   MANAGER: [
     { label: 'Painel do departamento', icon: LayoutDashboard, to: '/gestor/dashboard' },

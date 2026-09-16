@@ -67,6 +67,7 @@ public class AdministradorGlobalBootstrap implements ApplicationRunner {
         }, () -> usuarios.save(new UsuarioAutenticacaoJpaEntity(
                 "PLATFORM-" + UUID.randomUUID(),
                 null,
+                "Administrador global",
                 email,
                 passwordEncoder.encode(senhaConfigurada),
                 true,

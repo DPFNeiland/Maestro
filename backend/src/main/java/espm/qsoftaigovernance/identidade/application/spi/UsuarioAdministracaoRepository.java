@@ -9,6 +9,7 @@ public interface UsuarioAdministracaoRepository {
     Usuario criar(
             String id,
             String empresaId,
+            String nomeCompleto,
             String emailNormalizado,
             String senha,
             boolean ativo,
@@ -18,6 +19,7 @@ public interface UsuarioAdministracaoRepository {
     Usuario atualizar(
             String id,
             String empresaId,
+            String nomeCompleto,
             String emailNormalizado,
             String senha,
             boolean ativo,
@@ -26,6 +28,12 @@ public interface UsuarioAdministracaoRepository {
 
     Optional<Usuario> consultar(String empresaId, String id);
 
-    record Usuario(String id, String empresaId, String email, boolean ativo, PapelAcesso perfil) {
+    void alterarStatus(String empresaId, String id, boolean ativo);
+
+    void redefinirSenha(String empresaId, String id, String senha);
+
+    record Usuario(
+            String id, String empresaId, String nomeCompleto, String email, boolean ativo, PapelAcesso perfil
+    ) {
     }
 }
