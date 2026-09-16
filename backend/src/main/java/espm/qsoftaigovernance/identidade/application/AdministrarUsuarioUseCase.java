@@ -13,6 +13,10 @@ public interface AdministrarUsuarioUseCase {
 
     UsuarioDetalhe atualizar(String empresaId, String usuarioId, AtualizarUsuario comando);
 
+    void alterarStatus(String empresaId, String usuarioId, boolean ativo);
+
+    void redefinirSenha(String empresaId, String usuarioId, String senha);
+
     Optional<UsuarioDetalhe> consultar(String empresaId, String usuarioId);
 
     record CadastrarUsuario(
@@ -23,6 +27,7 @@ public interface AdministrarUsuarioUseCase {
             String senioridade,
             LocalDate dataContratacao,
             String centroCusto,
+            String nomeCompleto,
             String email,
             String senha,
             PapelAcesso perfil,
@@ -36,6 +41,7 @@ public interface AdministrarUsuarioUseCase {
             String senioridade,
             LocalDate dataContratacao,
             String centroCusto,
+            String nomeCompleto,
             String email,
             String senha,
             PapelAcesso perfil,
@@ -45,6 +51,7 @@ public interface AdministrarUsuarioUseCase {
 
     record UsuarioDetalhe(
             String id,
+            String nomeCompleto,
             String email,
             Empresa empresa,
             Departamento departamento,

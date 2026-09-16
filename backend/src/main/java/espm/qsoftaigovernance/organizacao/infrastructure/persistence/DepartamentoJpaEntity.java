@@ -36,6 +36,8 @@ public class DepartamentoJpaEntity {
     @Column(name = "department_name", nullable = false, length = 150)
     private String nome;
 
+    @Column(name = "active", nullable = false)
+    private boolean ativo;
     @Column(name = "department_name_normalized", nullable = false, length = 600)
     private String nomeNormalizado;
 
@@ -46,6 +48,7 @@ public class DepartamentoJpaEntity {
         this.id = id;
         this.empresa = empresa;
         this.nome = nome;
+        this.ativo = true;
         this.nomeNormalizado = NormalizacaoNomeOrganizacional.normalizar(nome);
     }
 
@@ -59,6 +62,10 @@ public class DepartamentoJpaEntity {
 
     public String getNome() {
         return nome;
+    }
+
+    public boolean isAtivo() {
+        return ativo;
     }
 
     public void atualizarNome(String nome) {

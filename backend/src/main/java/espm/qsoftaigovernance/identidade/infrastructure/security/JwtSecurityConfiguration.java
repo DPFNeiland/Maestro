@@ -56,6 +56,8 @@ public class JwtSecurityConfiguration {
                         .hasRole(PapelAcesso.MANAGER.name())
                         .requestMatchers("/api/v1/empresas/**")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
+                        .requestMatchers("/api/v1/admin/**")
+                        .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/admin/authentication-events")
                         .hasRole(PapelAcesso.PLATFORM_ADMIN.name())
                         .requestMatchers("/api/v1/importacoes/**", "/api/v1/consumos-ia/**")
