@@ -8,6 +8,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Login } from '../pages/Login';
 import { Profile } from '../pages/Profile';
 import { AdminDashboard } from '../pages/admin/AdminDashboard';
+import { DepartmentsPage } from '../pages/admin/DepartmentsPage';
+import { PeopleAccessPage } from '../pages/admin/PeopleAccessPage';
 import { CollaboratorDashboard } from '../pages/collaborator/CollaboratorDashboard';
 import { ManagerDashboard } from '../pages/manager/ManagerDashboard';
 import { useAuthStore } from '../store/authStore';
@@ -30,6 +32,14 @@ export function AppRoutes() {
       <Route
         path="/admin/dashboard"
         element={<RoleRoute allowedRoles={['ADMIN']}><AdminDashboard /></RoleRoute>}
+      />
+      <Route
+        path="/admin/pessoas"
+        element={<RoleRoute allowedRoles={['ADMIN']}><PeopleAccessPage /></RoleRoute>}
+      />
+      <Route
+        path="/admin/departamentos"
+        element={<RoleRoute allowedRoles={['ADMIN']}><DepartmentsPage /></RoleRoute>}
       />
       <Route
         path="/gestor/dashboard"

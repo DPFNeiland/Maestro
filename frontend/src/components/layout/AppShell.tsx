@@ -4,11 +4,11 @@
  * menu lateral, cabeçalho, área rolável e comportamento de logout.
  */
 import { type PropsWithChildren, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import type { AuthenticatedUser } from '../../types/auth';
 import { Header } from './Header';
-import { navigationByRole } from './navigation';
+import { adminNavigationSections, adminSectionForPath, navigationByRole } from './navigation';
 import { Sidebar } from './Sidebar';
 
 interface AppShellProps extends PropsWithChildren {
@@ -20,6 +20,9 @@ export function AppShell({ children, user }: AppShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
+  const location = useLocation();
+  const adminSection = user.role === 'ADMIN' ? adminSectionForPath(location.pathname) : null;
+  const items = adminSection?.items ?? navigationByRole[user.role];
 
   function handleLogout() {
     // Primeiro removemos a sessão; depois trocamos a URL para impedir que a
@@ -31,7 +34,9 @@ export function AppShell({ children, user }: AppShellProps) {
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#F8FAFC]">
       <Sidebar
-        items={navigationByRole[user.role]}
+        items={items}
+        sectionTitle={adminSection?.label}
+        sectionDescription={adminSection?.description}
         isMobileOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
       />
@@ -40,6 +45,9 @@ export function AppShell({ children, user }: AppShellProps) {
           user={user}
           onOpenMenu={() => setIsMobileMenuOpen(true)}
           onLogout={handleLogout}
+          sectionTabs={user.role === 'ADMIN' ? adminNavigationSections : undefined}
+          activeSectionId={adminSection?.id}
+          onSectionChange={(section) => navigate(section.defaultTo)}
         />
         <main className="flex-1 overflow-y-auto bg-[#F8FAFC] p-5 sm:p-7 lg:p-8">{children}</main>
       </div>

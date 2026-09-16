@@ -38,7 +38,7 @@ class ImportacaoHttpErrorTests {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.codigo").value("ERRO_INTERNO"))
                 .andExpect(jsonPath("$.detail").value(
-                        "Não foi possível concluir a operação devido a uma falha interna."))
+                        "Não foi possível concluir a operação."))
                 .andExpect(content().string(not(containsString("SEGREDO_INTERNO"))))
                 .andExpect(content().string(not(containsString("SELECT *"))))
                 .andExpect(content().string(not(containsString("stackTrace"))));

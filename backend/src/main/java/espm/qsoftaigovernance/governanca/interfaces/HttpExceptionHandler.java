@@ -25,7 +25,7 @@ public class HttpExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail falhaInesperada(Exception exception) {
         logger.error("Falha interna no processamento HTTP", exception);
         return problema(HttpStatus.INTERNAL_SERVER_ERROR, "ERRO_INTERNO",
-                "Não foi possível concluir a operação devido a uma falha interna.");
+                "Não foi possível concluir a operação.");
     }
 
     @Override
@@ -33,7 +33,7 @@ public class HttpExceptionHandler extends ResponseEntityExceptionHandler {
             Exception exception, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request
     ) {
         var erro = status.is5xxServerError()
-                ? problema(status, "ERRO_INTERNO", "Não foi possível concluir a operação devido a uma falha interna.")
+                ? problema(status, "ERRO_INTERNO", "Não foi possível concluir a operação.")
                 : problema(status, "REQUISICAO_INVALIDA",
                         "Verifique o formato JSON, os campos obrigatórios, o método e o tipo de conteúdo da requisição.");
         if (status.is5xxServerError()) {
