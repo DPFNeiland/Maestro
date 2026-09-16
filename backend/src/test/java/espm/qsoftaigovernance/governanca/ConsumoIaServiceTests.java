@@ -424,5 +424,33 @@ class ConsumoIaServiceTests {
                     totalPaginas
             );
         }
+
+        @Override
+        public PaginaRegistroConsumoIa buscarPorFuncionarioEDepartamento(
+                String empresaId,
+                String departamentoId,
+                String funcionarioId,
+                LocalDateTime inicioInclusivo,
+                LocalDateTime fimExclusivo,
+                int pagina,
+                int tamanho
+        ) {
+            var encontrados = registros.values().stream()
+                    .filter(registro -> registro.empresaId().equals(empresaId))
+                    .filter(registro -> registro.departamentoId().equals(departamentoId))
+                    .filter(registro -> registro.colaboradorId().equals(funcionarioId))
+                    .filter(registro -> !registro.ocorridoEm().isBefore(inicioInclusivo))
+                    .filter(registro -> registro.ocorridoEm().isBefore(fimExclusivo))
+                    .sorted(Comparator.comparing(RegistroConsumoIa::ocorridoEm)
+                            .thenComparing(registro -> registro.id().valor()))
+                    .toList();
+            var inicioPagina = Math.min((long) pagina * tamanho, encontrados.size());
+            var fimPagina = Math.min(inicioPagina + tamanho, encontrados.size());
+            return new PaginaRegistroConsumoIa(
+                    encontrados.subList((int) inicioPagina, (int) fimPagina), pagina, tamanho,
+                    encontrados.size(), encontrados.isEmpty()
+                    ? 0 : (int) Math.ceil((double) encontrados.size() / tamanho)
+            );
+        }
     }
 }

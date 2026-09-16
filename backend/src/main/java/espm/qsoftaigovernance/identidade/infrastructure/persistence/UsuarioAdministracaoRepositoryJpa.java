@@ -9,21 +9,27 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRepository {
 
     private final UsuarioAutenticacaoSpringDataRepository usuarios;
+    private final RefreshTokenSpringDataRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
     private final JdbcClient jdbc;
 
     public UsuarioAdministracaoRepositoryJpa(
             UsuarioAutenticacaoSpringDataRepository usuarios,
+            RefreshTokenSpringDataRepository refreshTokens,
             PasswordEncoder passwordEncoder,
             JdbcClient jdbc
     ) {
         this.usuarios = usuarios;
+        this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
         this.jdbc = jdbc;
     }
@@ -107,6 +113,28 @@ public class UsuarioAdministracaoRepositoryJpa implements UsuarioAdministracaoRe
                 usuario.isAtivo(), usuario.getPapel()
         );
         usuarios.saveAndFlush(usuario);
+    }
+
+    @Override
+    public List<Usuario> consultarTodos(String empresaId, Collection<String> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return usuarios.findAllByEmpresaIdAndIdIn(empresaId, ids).stream()
+                .map(UsuarioAdministracaoRepositoryJpa::mapear)
+                .toList();
+    }
+
+    @Override
+    public Usuario alterarPerfil(String empresaId, String id, PapelAcesso perfil) {
+        var usuario = usuarios.findByIdAndEmpresaId(id, empresaId).orElseThrow(UsuarioNaoEncontradoException::new);
+        usuario.atualizarPapel(perfil);
+        return mapear(usuarios.saveAndFlush(usuario));
+    }
+
+    @Override
+    public void revogarRefreshTokens(String id, Instant revogadoEm) {
+        refreshTokens.revogarTodosDoUsuario(id, revogadoEm);
     }
 
     private static Usuario mapear(UsuarioAutenticacaoJpaEntity usuario) {
