@@ -47,8 +47,8 @@ A tabela `authentication_login_events` registra eventos de forma estruturada:
 | `company_id` | Tenant conhecido; pode ser nulo para administrador global ou usuário desconhecido. |
 | `user_id` | Identificador do usuário quando ele é conhecido. |
 | `email_normalized` | E-mail normalizado quando disponível. |
-| `event_type` | `LOGIN`, `REFRESH`, `LOGOUT` ou `REVOCATION`. |
-| `result` | `SUCCESS`, `FAILURE`, `BLOCKED` ou `REVOKED`. |
+| `event_type` | `LOGIN`, `REFRESH`, `LOGOUT`, `REVOCATION` ou `AUTHORIZATION`. |
+| `result` | `SUCCESS`, `FAILURE`, `BLOCKED`, `REVOKED` ou `DENIED`. |
 | `origin` | Endereço remoto observado diretamente pela aplicação. |
 
 A origem não é recebida do corpo da requisição e cabeçalhos encaminhados, como
@@ -66,6 +66,9 @@ identificado. Logout de token ativo registra revogação e sucesso; token
 desconhecido ou já revogado registra falha sem expor detalhes ao cliente.
 
 ## Consulta técnica
+
+Negativas de papel ou escopo são gravadas como `AUTHORIZATION`/`DENIED`, sem o
+conteúdo do token ou valores do corpo da requisição.
 
 `GET /api/admin/authentication-events` aceita os filtros opcionais
 `tenantId`, `usuarioId`, `tipo` e `resultado`. A paginação começa em zero,

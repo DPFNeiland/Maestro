@@ -125,6 +125,26 @@ public class RegistroConsumoIaRepositoryJpa implements RegistroConsumoIaReposito
         );
     }
 
+    @Override
+    public PaginaRegistroConsumoIa buscarPorFuncionarioEDepartamento(
+            String empresaId,
+            String departamentoId,
+            String funcionarioId,
+            LocalDateTime inicioInclusivo,
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
+    ) {
+        var resultado = springDataRepository.buscarPorFuncionarioEDepartamento(
+                empresaId, departamentoId, funcionarioId, inicioInclusivo, fimExclusivo,
+                PageRequest.of(pagina, tamanho)
+        );
+        return new PaginaRegistroConsumoIa(
+                resultado.getContent().stream().map(RegistroConsumoIaRepositoryJpa::mapear).toList(),
+                resultado.getNumber(), resultado.getSize(), resultado.getTotalElements(), resultado.getTotalPages()
+        );
+    }
+
     private static RegistroConsumoIa mapear(RegistroUsoIaJpaEntity entidade) {
         return new RegistroConsumoIa(
                 new RegistroConsumoIaId(entidade.getId()),

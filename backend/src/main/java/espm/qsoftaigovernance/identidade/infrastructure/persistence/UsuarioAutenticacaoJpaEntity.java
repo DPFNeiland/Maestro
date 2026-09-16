@@ -116,4 +116,8 @@ public class UsuarioAutenticacaoJpaEntity {
         this.ativo = ativo;
         this.papel = papel;
     }
+
+    public void atualizarPapel(PapelAcesso papel) {
+        this.papel = papel;
+    }
 }
