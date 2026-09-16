@@ -45,6 +45,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
             throw invalido("Os dados do usuário são obrigatórios");
         }
         validarPerfilCadastro(comando.perfil());
+        var nome = nome(comando.nomeCompleto(), comando.id());
         var email = email(comando.email());
         var senha = senhaObrigatoria(comando.senha());
         var colaborador = organizacao.cadastrarColaborador(
@@ -55,7 +56,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 )
         );
         var usuario = usuarios.criar(
-                colaborador.id(), colaborador.empresa().id(), email, senha, comando.ativo(), comando.perfil()
+                colaborador.id(), colaborador.empresa().id(), nome, email, senha, comando.ativo(), comando.perfil()
         );
         return detalhar(usuario, colaborador);
     }
@@ -79,6 +80,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 gerencia.removerCondicaoPrincipal(empresaId, usuarioId);
             }
         }
+        var nome = nome(comando.nomeCompleto(), usuarioId);
         var colaborador = organizacao.atualizarColaborador(
                 empresaId,
                 usuarioId,
@@ -88,7 +90,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 )
         );
         var usuario = usuarios.atualizar(
-                colaborador.id(), colaborador.empresa().id(), email(comando.email()),
+                colaborador.id(), colaborador.empresa().id(), nome, email(comando.email()),
                 senhaOpcional(comando.senha()), comando.ativo(), comando.perfil()
         );
         usuarios.revogarRefreshTokens(usuario.id(), clock.instant());
@@ -109,12 +111,32 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         return Optional.of(detalhar(usuario.orElseThrow(), colaborador.orElseThrow()));
     }
 
+    @Override
+    @Transactional
+    public void alterarStatus(String empresaId, String usuarioId, boolean ativo) {
+        var existente = usuarios.consultar(empresaId, usuarioId)
+                .orElseThrow(UsuarioNaoEncontradoException::new);
+        if (existente.perfil() == PapelAcesso.MANAGER && !ativo) {
+            gerencia.removerCondicaoPrincipal(empresaId, usuarioId);
+        }
+        usuarios.alterarStatus(empresaId, usuarioId, ativo);
+        usuarios.revogarRefreshTokens(usuarioId, clock.instant());
+    }
+
+    @Override
+    @Transactional
+    public void redefinirSenha(String empresaId, String usuarioId, String senha) {
+        usuarios.redefinirSenha(empresaId, usuarioId, senhaObrigatoria(senha));
+        usuarios.revogarRefreshTokens(usuarioId, clock.instant());
+    }
+
     private static UsuarioDetalhe detalhar(
             UsuarioAdministracaoRepository.Usuario usuario,
             EstruturaOrganizacionalUseCase.Colaborador colaborador
     ) {
         return new UsuarioDetalhe(
-                usuario.id(), usuario.email(), colaborador.empresa(), colaborador.departamento(), colaborador.cargo(),
+                usuario.id(), usuario.nomeCompleto(), usuario.email(), colaborador.empresa(),
+                colaborador.departamento(), colaborador.cargo(),
                 colaborador.senioridade(), colaborador.dataContratacao(), colaborador.centroCusto(),
                 usuario.perfil(), usuario.ativo()
         );
@@ -127,6 +149,16 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         var normalizado = valor.strip().toLowerCase(Locale.ROOT);
         if (normalizado.length() > 320 || !normalizado.contains("@")) {
             throw invalido("O e-mail é inválido");
+        }
+        return normalizado;
+    }
+
+    private static String nome(String valor, String identificador) {
+        var normalizado = valor == null || valor.isBlank()
+                ? identificador
+                : valor.strip().replaceAll("\\s+", " ");
+        if (normalizado.length() > 200) {
+            throw invalido("O nome completo deve possuir no máximo 200 caracteres");
         }
         return normalizado;
     }
@@ -154,8 +186,11 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         if (perfil == null) {
             throw invalido("O perfil é obrigatório");
         }
-        if (perfil != PapelAcesso.TENANT_USER) {
-            throw invalido("O cadastro comum aceita somente TENANT_USER; gerentes devem usar a promoção específica");
+        if (perfil == PapelAcesso.PLATFORM_ADMIN) {
+            throw invalido("O administrador global só pode ser criado pelo bootstrap seguro");
+        }
+        if (perfil == PapelAcesso.MANAGER) {
+            throw invalido("Gerentes devem ser criados pela promoção específica");
         }
     }
 
@@ -166,8 +201,11 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         if (perfilAtual == PapelAcesso.MANAGER && perfilSolicitado != PapelAcesso.MANAGER) {
             throw invalido("A despromoção de gerente exige uma operação específica");
         }
-        if (perfilAtual != PapelAcesso.MANAGER && perfilSolicitado != PapelAcesso.TENANT_USER) {
+        if (perfilAtual != PapelAcesso.MANAGER && perfilSolicitado == PapelAcesso.MANAGER) {
             throw invalido("Somente funcionários promovidos podem possuir o perfil MANAGER");
+        }
+        if (perfilSolicitado == PapelAcesso.PLATFORM_ADMIN) {
+            throw invalido("O administrador global só pode ser criado pelo bootstrap seguro");
         }
     }
 

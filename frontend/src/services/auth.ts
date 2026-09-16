@@ -76,8 +76,10 @@ export function userFromAccessToken(token: string): AuthenticatedUser {
   }
 
   const isPlatformAdmin = roles.includes('PLATFORM_ADMIN');
-  const isTenantUser = roles.includes('TENANT_USER');
-  if (!isPlatformAdmin && !isTenantUser) {
+  const isTenantAdmin = roles.includes('TENANT_ADMIN');
+  const isManager = roles.includes('MANAGER');
+  const isCollaborator = roles.includes('COLLABORATOR') || roles.includes('TENANT_USER');
+  if (!isPlatformAdmin && !isTenantAdmin && !isManager && !isCollaborator) {
     throw new Error('O perfil retornado pelo servidor ainda não é suportado.');
   }
 
@@ -94,8 +96,8 @@ export function userFromAccessToken(token: string): AuthenticatedUser {
 
   return {
     id: claims.sub,
-    name: claimName || (isPlatformAdmin ? 'Administrador global' : 'Colaborador'),
-    role: isPlatformAdmin ? 'ADMIN' : 'COLLABORATOR',
+    name: claimName || (isPlatformAdmin ? 'Administrador global' : 'Usuário'),
+    role: isPlatformAdmin || isTenantAdmin ? 'ADMIN' : isManager ? 'MANAGER' : 'COLLABORATOR',
     company: isPlatformAdmin ? null : { id: companyId, name: companyId },
   };
 }
