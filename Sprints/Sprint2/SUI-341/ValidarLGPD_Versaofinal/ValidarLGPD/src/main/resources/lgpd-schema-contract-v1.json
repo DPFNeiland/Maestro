@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "source": "SCHEMA_NOT_INCLUDED_IN_SOURCE_ZIP",
+  "tables": {
+    "customer": [
+      "email",
+      "phone",
+      "document"
+    ]
+  }
+}
