@@ -5,9 +5,9 @@
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { login, userFromAccessToken } from '../../services/auth';
+import { login } from '../../services/auth';
 import { ApiError } from '../../services/api';
-import { useAuthStore } from '../../store/authStore';
+import { establishSession } from '../../services/session';
 import { dashboardPathByRole } from '../../types/auth';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -18,7 +18,6 @@ interface FormErrors {
 }
 
 export function LoginForm() {
-  const setSession = useAuthStore((state) => state.setSession);
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,16 +58,7 @@ export function LoginForm() {
         password,
       });
 
-      const token = payload.token ?? payload.accessToken;
-      if (typeof token !== 'string' || !token.trim()) {
-        throw new Error('A resposta de autenticação não contém um token de acesso.');
-      }
-
-      const normalizedToken = token.trim();
-      // A resposta futura pode trazer o usuário pronto. No contrato atual, o
-      // contexto mínimo vem nas claims do access token.
-      const user = payload.user ?? userFromAccessToken(normalizedToken);
-      setSession(normalizedToken, user);
+      const user = establishSession(payload);
       navigate(dashboardPathByRole[user.role], { replace: true });
     } catch (caughtError) {
       setError(
