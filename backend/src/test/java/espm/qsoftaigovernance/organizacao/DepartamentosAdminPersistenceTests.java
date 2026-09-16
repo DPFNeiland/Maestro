@@ -36,8 +36,11 @@ class DepartamentosAdminPersistenceTests {
         sufixo = UUID.randomUUID().toString().substring(0, 8);
         jdbc.update("INSERT INTO companies (company_id, company_name, industry, company_size, employee_count) VALUES (?, ?, ?, ?, ?)",
                 empresaId(), "Empresa Departamentos", "Tecnologia", "Média", 1);
-        jdbc.update("INSERT INTO job_roles (job_role_id, company_id, job_role_name) VALUES (?, ?, ?)",
-                cargoId(), empresaId(), "Gerente de Engenharia");
+        jdbc.update("""
+                INSERT INTO job_roles (
+                    job_role_id, company_id, job_role_name, job_role_name_normalized
+                ) VALUES (?, ?, ?, ?)
+                """, cargoId(), empresaId(), "Gerente de Engenharia", "gerente de engenharia");
     }
 
     @AfterEach
