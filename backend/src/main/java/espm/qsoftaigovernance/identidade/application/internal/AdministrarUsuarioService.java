@@ -6,10 +6,12 @@ import espm.qsoftaigovernance.identidade.application.PapelAcesso;
 import espm.qsoftaigovernance.identidade.application.UsuarioNaoEncontradoException;
 import espm.qsoftaigovernance.identidade.application.spi.UsuarioAdministracaoRepository;
 import espm.qsoftaigovernance.organizacao.application.EstruturaOrganizacionalUseCase;
+import espm.qsoftaigovernance.organizacao.application.GerenciaOrganizacionalUseCase;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -20,14 +22,20 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
     private static final int MAX_SENHA_BYTES = 72;
 
     private final EstruturaOrganizacionalUseCase organizacao;
+    private final GerenciaOrganizacionalUseCase gerencia;
     private final UsuarioAdministracaoRepository usuarios;
+    private final Clock clock;
 
     public AdministrarUsuarioService(
             EstruturaOrganizacionalUseCase organizacao,
-            UsuarioAdministracaoRepository usuarios
+            GerenciaOrganizacionalUseCase gerencia,
+            UsuarioAdministracaoRepository usuarios,
+            Clock clock
     ) {
         this.organizacao = organizacao;
+        this.gerencia = gerencia;
         this.usuarios = usuarios;
+        this.clock = clock;
     }
 
     @Override
@@ -36,7 +44,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         if (comando == null) {
             throw invalido("Os dados do usuário são obrigatórios");
         }
-        validarPerfil(comando.perfil());
+        validarPerfilCadastro(comando.perfil());
         var email = email(comando.email());
         var senha = senhaObrigatoria(comando.senha());
         var colaborador = organizacao.cadastrarColaborador(
@@ -58,7 +66,19 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         if (comando == null) {
             throw invalido("Os dados do usuário são obrigatórios");
         }
-        validarPerfil(comando.perfil());
+        var existente = usuarios.consultar(empresaId, usuarioId)
+                .orElseThrow(UsuarioNaoEncontradoException::new);
+        validarPerfilAtualizacao(existente.perfil(), comando.perfil());
+        if (existente.perfil() == PapelAcesso.MANAGER) {
+            var atual = organizacao.consultarColaborador(empresaId, usuarioId)
+                    .orElseThrow(UsuarioNaoEncontradoException::new);
+            if (!atual.departamento().id().equals(comando.departamentoId())) {
+                throw invalido("A transferência de gerente deve usar o endpoint específico de gerência");
+            }
+            if (!comando.ativo()) {
+                gerencia.removerCondicaoPrincipal(empresaId, usuarioId);
+            }
+        }
         var colaborador = organizacao.atualizarColaborador(
                 empresaId,
                 usuarioId,
@@ -71,6 +91,7 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
                 colaborador.id(), colaborador.empresa().id(), email(comando.email()),
                 senhaOpcional(comando.senha()), comando.ativo(), comando.perfil()
         );
+        usuarios.revogarRefreshTokens(usuario.id(), clock.instant());
         return detalhar(usuario, colaborador);
     }
 
@@ -129,12 +150,24 @@ public class AdministrarUsuarioService implements AdministrarUsuarioUseCase {
         return valor;
     }
 
-    private static void validarPerfil(PapelAcesso perfil) {
+    private static void validarPerfilCadastro(PapelAcesso perfil) {
         if (perfil == null) {
             throw invalido("O perfil é obrigatório");
         }
-        if (perfil == PapelAcesso.PLATFORM_ADMIN) {
-            throw invalido("O administrador global só pode ser criado pelo bootstrap seguro");
+        if (perfil != PapelAcesso.TENANT_USER) {
+            throw invalido("O cadastro comum aceita somente TENANT_USER; gerentes devem usar a promoção específica");
+        }
+    }
+
+    private static void validarPerfilAtualizacao(PapelAcesso perfilAtual, PapelAcesso perfilSolicitado) {
+        if (perfilSolicitado == null) {
+            throw invalido("O perfil é obrigatório");
+        }
+        if (perfilAtual == PapelAcesso.MANAGER && perfilSolicitado != PapelAcesso.MANAGER) {
+            throw invalido("A despromoção de gerente exige uma operação específica");
+        }
+        if (perfilAtual != PapelAcesso.MANAGER && perfilSolicitado != PapelAcesso.TENANT_USER) {
+            throw invalido("Somente funcionários promovidos podem possuir o perfil MANAGER");
         }
     }
 

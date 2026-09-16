@@ -13,14 +13,16 @@ public interface ConsultarAuditoriaAutenticacaoUseCase {
         LOGIN,
         REFRESH,
         LOGOUT,
-        REVOCATION
+        REVOCATION,
+        AUTHORIZATION
     }
 
     enum ResultadoEvento {
         SUCCESS,
         FAILURE,
         BLOCKED,
-        REVOKED
+        REVOKED,
+        DENIED
     }
 
     record Filtro(

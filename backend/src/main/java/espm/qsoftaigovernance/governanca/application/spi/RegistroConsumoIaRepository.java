@@ -26,4 +26,14 @@ public interface RegistroConsumoIaRepository {
             int pagina,
             int tamanho
     );
+
+    PaginaRegistroConsumoIa buscarPorFuncionarioEDepartamento(
+            String empresaId,
+            String departamentoId,
+            String funcionarioId,
+            LocalDateTime inicioInclusivo,
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
+    );
 }
