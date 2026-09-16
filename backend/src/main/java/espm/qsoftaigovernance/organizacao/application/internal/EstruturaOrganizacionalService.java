@@ -3,6 +3,7 @@ package espm.qsoftaigovernance.organizacao.application.internal;
 import espm.qsoftaigovernance.organizacao.application.DadosOrganizacionaisInvalidosException;
 import espm.qsoftaigovernance.organizacao.application.EstruturaOrganizacionalUseCase;
 import espm.qsoftaigovernance.organizacao.application.spi.EstruturaOrganizacionalRepository;
+import espm.qsoftaigovernance.organizacao.domain.NormalizacaoNomeOrganizacional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,7 +64,7 @@ public class EstruturaOrganizacionalService implements EstruturaOrganizacionalUs
         return repository.criarDepartamento(
                 identificador(empresaId, "empresa"),
                 identificador(entrada.id(), "departamento"),
-                texto(entrada.nome(), "nome do departamento", 150)
+                nomeOrganizacional(entrada.nome(), "nome do departamento")
         );
     }
 
@@ -94,7 +95,7 @@ public class EstruturaOrganizacionalService implements EstruturaOrganizacionalUs
         return repository.criarCargo(
                 identificador(empresaId, "empresa"),
                 identificador(entrada.id(), "cargo"),
-                texto(entrada.nome(), "nome do cargo", 150)
+                nomeOrganizacional(entrada.nome(), "nome do cargo")
         );
     }
 
@@ -162,7 +163,18 @@ public class EstruturaOrganizacionalService implements EstruturaOrganizacionalUs
         if (alteracao == null) {
             throw invalido("Os dados do " + recurso + " são obrigatórios");
         }
-        return texto(alteracao.nome(), "nome do " + recurso, 150);
+        return nomeOrganizacional(alteracao.nome(), "nome do " + recurso);
+    }
+
+    private static String nomeOrganizacional(String valor, String descricao) {
+        if (valor == null || valor.isBlank()) {
+            throw invalido("O " + descricao + " é obrigatório");
+        }
+        var normalizado = NormalizacaoNomeOrganizacional.removerEspacosDeBorda(valor);
+        if (normalizado.length() > 150) {
+            throw invalido("O " + descricao + " excede 150 caracteres");
+        }
+        return normalizado;
     }
 
     private static String identificador(String valor, String nome) {

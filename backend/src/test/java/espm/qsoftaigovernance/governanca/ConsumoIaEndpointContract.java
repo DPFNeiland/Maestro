@@ -68,8 +68,9 @@ abstract class ConsumoIaEndpointContract {
                     VALUES (?, ?, 'Tecnologia', 'Pequena', 1)
                     """, id("C" + grupo), id("Empresa" + grupo));
             jdbcTemplate.update("""
-                    INSERT INTO departments (department_id, company_id, department_name)
-                    VALUES (?, ?, 'Engenharia')
+                    INSERT INTO departments (
+                        department_id, company_id, department_name, department_name_normalized
+                    ) VALUES (?, ?, 'Engenharia', 'engenharia')
                     """, id("D" + grupo), id("C" + grupo));
             jdbcTemplate.update("""
                     INSERT INTO employees (employee_id, company_id, department_id, job_role, seniority,
