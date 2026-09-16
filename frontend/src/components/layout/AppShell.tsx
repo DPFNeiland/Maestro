@@ -3,7 +3,7 @@
  * Dashboard e perfil fornecem apenas seu conteúdo; este componente fornece
  * menu lateral, cabeçalho, área rolável e comportamento de logout.
  */
-import { type PropsWithChildren, useState } from 'react';
+import { type PropsWithChildren, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import type { AuthenticatedUser } from '../../types/auth';
@@ -18,6 +18,7 @@ interface AppShellProps extends PropsWithChildren {
 /** Shared post-login layout. Dashboard pages provide only their own content. */
 export function AppShell({ children, user }: AppShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,7 +33,7 @@ export function AppShell({ children, user }: AppShellProps) {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#F8FAFC]">
+    <div className="flex h-screen h-dvh w-full overflow-hidden bg-[#F8FAFC]">
       <Sidebar
         items={items}
         sectionTitle={adminSection?.label}
@@ -43,6 +44,7 @@ export function AppShell({ children, user }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           user={user}
+          menuButtonRef={menuButtonRef}
           onOpenMenu={() => setIsMobileMenuOpen(true)}
           onLogout={handleLogout}
           sectionTabs={user.role === 'ADMIN' ? adminNavigationSections : undefined}

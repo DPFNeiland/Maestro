@@ -1,11 +1,13 @@
 /** Cabeçalho autenticado com contexto da empresa, usuário e logout. */
 import { LogOut, Menu } from 'lucide-react';
+import type { RefObject } from 'react';
 import type { AuthenticatedUser } from '../../types/auth';
 import { getInitials, roleLabel } from '../../types/auth';
 import type { AdminNavigationSection, AdminNavigationSectionId } from './navigation';
 
 interface HeaderProps {
   user: AuthenticatedUser;
+  menuButtonRef?: RefObject<HTMLButtonElement | null>;
   onOpenMenu: () => void;
   onLogout: () => void;
   sectionTabs?: AdminNavigationSection[];
@@ -14,12 +16,13 @@ interface HeaderProps {
 }
 
 export function Header({
-  user, onOpenMenu, onLogout, sectionTabs, activeSectionId, onSectionChange,
+  user, menuButtonRef, onOpenMenu, onLogout, sectionTabs, activeSectionId, onSectionChange,
 }: HeaderProps) {
   return (
-    <header className="flex h-20 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-7">
+    <header className="relative flex h-20 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-7">
       <div className="flex min-w-0 items-center gap-3 sm:gap-5">
         <button
+          ref={menuButtonRef}
           type="button"
           aria-label="Abrir menu"
           className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 hover:text-maestro-navy lg:hidden"
