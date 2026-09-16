@@ -30,6 +30,9 @@ public class DepartamentoJpaEntity {
     @Column(name = "department_name", nullable = false, length = 150)
     private String nome;
 
+    @Column(name = "active", nullable = false)
+    private boolean ativo;
+
     protected DepartamentoJpaEntity() {
     }
 
@@ -37,6 +40,7 @@ public class DepartamentoJpaEntity {
         this.id = id;
         this.empresa = empresa;
         this.nome = nome;
+        this.ativo = true;
     }
 
     public String getId() {
@@ -49,6 +53,10 @@ public class DepartamentoJpaEntity {
 
     public String getNome() {
         return nome;
+    }
+
+    public boolean isAtivo() {
+        return ativo;
     }
 
     public void atualizarNome(String nome) {

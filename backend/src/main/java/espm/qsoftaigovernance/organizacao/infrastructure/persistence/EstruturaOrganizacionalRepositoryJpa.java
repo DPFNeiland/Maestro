@@ -154,8 +154,12 @@ public class EstruturaOrganizacionalRepositoryJpa implements EstruturaOrganizaci
     }
 
     private DepartamentoJpaEntity departamento(String empresaId, String id) {
-        return departamentos.findByIdAndEmpresa_Id(id, empresaId)
+        var departamento = departamentos.findByIdAndEmpresa_Id(id, empresaId)
                 .orElseThrow(() -> naoEncontrado("Departamento"));
+        if (!departamento.isAtivo()) {
+            throw new ConflitoOrganizacionalException();
+        }
+        return departamento;
     }
 
     private CargoJpaEntity cargo(String empresaId, String id) {
