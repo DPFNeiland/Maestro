@@ -84,6 +84,35 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
         );
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PaginaConsumoIa consultarPorFuncionarioEDepartamento(
+            String empresaId,
+            String departamentoId,
+            String funcionarioId,
+            LocalDateTime inicioInclusivo,
+            LocalDateTime fimExclusivo,
+            int pagina,
+            int tamanho
+    ) {
+        try {
+            empresaId = normalizarEmpresaId(empresaId);
+            validarIdentificador(departamentoId, "departamento");
+            validarIdentificador(funcionarioId, "funcionário");
+            validarPeriodo(inicioInclusivo, fimExclusivo);
+            validarPaginacao(pagina, tamanho);
+        } catch (IllegalArgumentException exception) {
+            throw new ConsultaConsumoIaInvalidaException(exception);
+        }
+        var resultado = repository.buscarPorFuncionarioEDepartamento(
+                empresaId, departamentoId, funcionarioId, inicioInclusivo, fimExclusivo, pagina, tamanho
+        );
+        return new PaginaConsumoIa(
+                resultado.itens().stream().map(ConsumoIaDetalheMapper::mapear).toList(),
+                resultado.pagina(), resultado.tamanho(), resultado.totalElementos(), resultado.totalPaginas()
+        );
+    }
+
     private static String normalizarEmpresaId(String empresaId) {
         if (empresaId == null) {
             throw new IllegalArgumentException("O identificador da empresa é obrigatório");
@@ -97,6 +126,13 @@ public class ConsultarConsumoIaService implements ConsultarConsumoIaUseCase {
             throw new IllegalArgumentException("O identificador da empresa deve ter no máximo 64 caracteres");
         }
         return normalizado;
+    }
+
+    private static void validarIdentificador(String valor, String campo) {
+        if (valor == null || valor.isBlank() || valor.length() > TAMANHO_MAXIMO_EMPRESA_ID) {
+            throw new IllegalArgumentException("O identificador de " + campo + " é inválido");
+        }
+        TextoConsumoIa.validar(valor);
     }
 
     private static void validarPeriodo(LocalDateTime inicioInclusivo, LocalDateTime fimExclusivo) {
