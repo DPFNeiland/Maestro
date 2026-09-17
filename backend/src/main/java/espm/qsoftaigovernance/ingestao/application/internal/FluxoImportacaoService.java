@@ -5,7 +5,8 @@ import espm.qsoftaigovernance.governanca.application.ReferenciaConsumoIaInvalida
 import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaUseCase;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase;
 import espm.qsoftaigovernance.ingestao.application.ImportacaoException;
-import espm.qsoftaigovernance.ingestao.application.spi.ArquivoConsumoIaParser;
+import espm.qsoftaigovernance.ingestao.application.TipoArquivoCsv;
+import espm.qsoftaigovernance.ingestao.application.spi.ArquivoCsvParser;
 import espm.qsoftaigovernance.ingestao.application.spi.LoteImportacaoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,13 +38,13 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
     private static final int TAMANHO_MAXIMO_ARQUIVO = 5 * 1024 * 1024;
     private static final int MAXIMO_LINHAS = 10_000;
 
-    private final ArquivoConsumoIaParser parser;
+    private final ArquivoCsvParser parser;
     private final LoteImportacaoRepository repository;
     private final RegistrarConsumoIaUseCase registrarConsumo;
     private final Clock clock;
 
     public FluxoImportacaoService(
-            ArquivoConsumoIaParser parser,
+            ArquivoCsvParser parser,
             LoteImportacaoRepository repository,
             RegistrarConsumoIaUseCase registrarConsumo,
             Clock clock
@@ -59,20 +60,26 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
     public Lote analisar(AnalisarArquivoCommand comando) {
         validarUpload(comando);
         var nomeArquivo = nomeSeguro(comando.nomeArquivo());
-        var linhas = parser.analisar(comando.conteudo(), comando.empresaId());
+        var arquivo = parser.analisar(nomeArquivo, comando.conteudo(), comando.empresaId());
+        var linhas = arquivo.linhas();
         if (linhas.size() > MAXIMO_LINHAS) {
             throw new ImportacaoException(ARQUIVO_MUITO_GRANDE,
                     "O arquivo deve possuir no máximo 10000 linhas de dados.");
         }
 
-        var referenciasInvalidas = validarReferenciasEmLote(comando.empresaId(), linhas);
-        var linhasValidadas = linhas.stream()
-                .map(linha -> aplicarErrosDeReferencia(linha, referenciasInvalidas))
-                .toList();
+        var referenciasInvalidas = arquivo.tipo() == TipoArquivoCsv.AI_USAGE_LOGS
+                ? validarReferenciasEmLote(comando.empresaId(), linhas)
+                : Map.<String, List<String>>of();
+        var linhasValidadas = arquivo.tipo() == TipoArquivoCsv.AI_USAGE_LOGS
+                ? linhas.stream()
+                        .map(linha -> aplicarErrosDeReferencia(linha, referenciasInvalidas))
+                        .toList()
+                : linhas;
         var validas = (int) linhasValidadas.stream().filter(Linha::valida).count();
         var agora = clock.instant();
         var lote = new Lote(
                 UUID.randomUUID().toString(), comando.empresaId(), nomeArquivo,
+                arquivo.tipo(), arquivo.versao(),
                 sha256(comando.conteudo()), validas == linhasValidadas.size() ? PRONTO : COM_ERROS,
                 linhasValidadas.size(), validas, linhasValidadas.size() - validas,
                 agora, null, null
@@ -96,6 +103,11 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
     @Transactional
     public Lote confirmar(String empresaId, String loteId) {
         var lote = obter(empresaId, loteId);
+        if (lote.tipoArquivo() != TipoArquivoCsv.AI_USAGE_LOGS) {
+            throw new ImportacaoException(LOTE_NAO_CONFIRMAVEL,
+                    "O lote está validado e disponível para a etapa de persistência do tipo "
+                            + lote.tipoArquivo().nomeArquivo() + ", ainda não executada por este fluxo.");
+        }
         if (lote.status() == COM_ERROS) {
             throw new ImportacaoException(LOTE_NAO_CONFIRMAVEL,
                     "O lote possui linhas inválidas e não pode ser confirmado.");
@@ -116,7 +128,8 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
                     "O lote não pôde ser confirmado porque os dados de destino foram alterados.");
         }
         return new Lote(
-                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.sha256(), CONFIRMADO,
+                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.tipoArquivo(), lote.versaoEsquema(),
+                lote.sha256(), CONFIRMADO,
                 lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(), agora, null
         );
     }
@@ -135,7 +148,8 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
                     "O lote foi alterado por outra operação e não pode ser cancelado.");
         }
         return new Lote(
-                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.sha256(), CANCELADO,
+                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.tipoArquivo(), lote.versaoEsquema(),
+                lote.sha256(), CANCELADO,
                 lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(), null, agora
         );
     }
@@ -156,7 +170,7 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
     private Map<String, List<String>> validarReferenciasEmLote(String empresaId, List<Linha> linhas) {
         var comandos = linhas.stream()
                 .filter(Linha::valida)
-                .map(Linha::dados)
+                .map(Linha::consumoIa)
                 .toList();
         return comandos.isEmpty() ? Map.of() : repository.validarReferencias(empresaId, comandos);
     }
@@ -165,8 +179,8 @@ public class FluxoImportacaoService implements FluxoImportacaoUseCase {
         if (!linha.valida()) {
             return linha;
         }
-        var erros = errosPorUso.getOrDefault(linha.dados().id(), List.of());
-        return erros.isEmpty() ? linha : new Linha(linha.numero(), false, String.join(" ", erros), null);
+        var erros = errosPorUso.getOrDefault(linha.consumoIa().id(), List.of());
+        return erros.isEmpty() ? linha : new Linha(linha.numero(), false, String.join(" ", erros), null, null);
     }
 
     private Lote obter(String empresaId, String loteId) {
