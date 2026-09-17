@@ -20,6 +20,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 
+import static espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote.DUPLICADO;
 import static espm.qsoftaigovernance.ingestao.application.ImportacaoException.Tipo.REQUISICAO_INVALIDA;
 
 /** Contrato HTTP autenticado do fluxo de importação com preview. */
@@ -38,13 +39,18 @@ public class ImportacaoController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ImportacaoHttpDto.LoteResponse> analisar(
             @RequestParam("empresaId") String empresaId,
+            @RequestParam(value = "loteAnteriorId", required = false) String loteAnteriorId,
             @RequestPart("arquivo") MultipartFile arquivo,
             JwtAuthenticationToken autenticacao
     ) {
         escopoEmpresa.exigirAcesso(empresaId);
         var lote = fluxo.analisar(new AnalisarArquivoCommand(
-                empresaId, autenticacao.getToken().getSubject(), arquivo.getOriginalFilename(), conteudo(arquivo)
+                empresaId, autenticacao.getToken().getSubject(), arquivo.getOriginalFilename(), conteudo(arquivo),
+                loteAnteriorId
         ));
+        if (lote.status() == DUPLICADO) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ImportacaoHttpDto.lote(lote));
+        }
         var localizacao = UriComponentsBuilder.fromPath("/api/v1/importacoes/{loteId}")
                 .queryParam("empresaId", empresaId).buildAndExpand(lote.id()).encode().toUri();
         return ResponseEntity.created(localizacao)
