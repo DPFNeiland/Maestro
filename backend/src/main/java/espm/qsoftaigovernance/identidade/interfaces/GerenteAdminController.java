@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -75,6 +76,15 @@ public class GerenteAdminController {
                 empresaId, gerenteId,
                 new GerenciarGerenteUseCase.AtualizarGerente(request.departamentoId(), request.principal())
         ));
+    }
+
+    @DeleteMapping("/{gerenteId}")
+    public ResponseEntity<Void> despromover(
+            @PathVariable @NotBlank @Size(max = 64) String empresaId,
+            @PathVariable @NotBlank @Size(max = 64) String gerenteId
+    ) {
+        gerentes.despromover(empresaId, gerenteId);
+        return ResponseEntity.noContent().build();
     }
 
     public record PromoverGerenteRequest(

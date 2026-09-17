@@ -35,6 +35,12 @@ public class GerenciaOrganizacionalService implements GerenciaOrganizacionalUseC
 
     @Override
     @Transactional
+    public void despromover(String empresaId, String gerenteId) {
+        repository.despromover(id(empresaId, "empresa"), id(gerenteId, "gerente"));
+    }
+
+    @Override
+    @Transactional
     public void removerCondicaoPrincipal(String empresaId, String gerenteId) {
         repository.removerCondicaoPrincipal(
                 id(empresaId, "empresa"), id(gerenteId, "gerente")

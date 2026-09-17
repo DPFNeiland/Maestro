@@ -14,6 +14,8 @@ public interface GerenciarGerenteUseCase {
 
     GerenteDetalhe atualizar(String empresaId, String gerenteId, AtualizarGerente comando);
 
+    void despromover(String empresaId, String gerenteId);
+
     Optional<GerenteDetalhe> consultar(String empresaId, String gerenteId);
 
     PaginaGerentes listar(String empresaId, String departamentoId, int pagina, int tamanho);

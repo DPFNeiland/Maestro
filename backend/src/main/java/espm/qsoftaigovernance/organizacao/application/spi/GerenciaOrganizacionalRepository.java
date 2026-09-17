@@ -13,6 +13,8 @@ public interface GerenciaOrganizacionalRepository {
 
     Gerente atualizar(String empresaId, String gerenteId, String departamentoId, boolean principal);
 
+    void despromover(String empresaId, String gerenteId);
+
     void removerCondicaoPrincipal(String empresaId, String gerenteId);
 
     Optional<Gerente> consultar(String empresaId, String gerenteId);

@@ -29,6 +29,8 @@ import {
   listPeople,
   resetPersonPassword,
   updatePerson,
+  promotePersonToManager,
+  demoteManagerToCollaborator,
   updatePersonStatus,
   type BackendAccessProfile,
   type CatalogOption,
@@ -320,7 +322,21 @@ export function PeopleAccessPage() {
         setSelectedPerson(form);
         setDrawer(null);
       } else {
-        await updatePerson(form.companyId, form.id, requestFromPerson(form, ''));
+        const previousProfile = selectedPerson?.profile;
+        const promoting = previousProfile === 'Colaborador' && form.profile === 'Gerente';
+        const demoting = previousProfile === 'Gerente' && form.profile === 'Colaborador';
+        const profileForGenericUpdate: AccessProfile = promoting
+          ? 'Colaborador'
+          : demoting ? 'Gerente' : form.profile;
+        await updatePerson(form.companyId, form.id, requestFromPerson({
+          ...form,
+          profile: profileForGenericUpdate,
+        }, ''));
+        if (promoting) {
+          await promotePersonToManager(form.companyId, form.id);
+        } else if (demoting) {
+          await demoteManagerToCollaborator(form.companyId, form.id);
+        }
         setSelectedPerson({ ...form });
         setDrawer('details');
       }
@@ -477,7 +493,7 @@ export function PeopleAccessPage() {
         </div>
       </section>
 
-      {drawer && <PersonDrawer mode={drawer} person={drawer === 'details' ? selectedPerson : form} onClose={() => setDrawer(null)} onEdit={() => selectedPerson && openPerson(selectedPerson, 'edit')} onChange={setForm} onSubmit={savePerson} catalogs={catalogs} isSaving={isSaving} />}
+      {drawer && <PersonDrawer mode={drawer} person={drawer === 'details' ? selectedPerson : form} originalProfile={selectedPerson?.profile} onClose={() => setDrawer(null)} onEdit={() => selectedPerson && openPerson(selectedPerson, 'edit')} onChange={setForm} onSubmit={savePerson} catalogs={catalogs} isSaving={isSaving} />}
       {confirmPerson && <ConfirmDialog person={confirmPerson} onCancel={() => setConfirmPerson(null)} onConfirm={() => void toggleStatus(confirmPerson)} isSaving={isSaving} />}
       {temporaryPassword && <PasswordDialog personName={selectedPerson?.name ?? form.name} password={temporaryPassword} onClose={() => setTemporaryPassword(null)} />}
     </AppShell>
@@ -488,7 +504,7 @@ function Action({ icon: Icon, label, onClick, danger = false }: { icon: typeof E
   return <button type="button" onClick={onClick} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition hover:bg-slate-50 ${danger ? 'text-red-600' : 'text-slate-700'}`}><Icon size={17} />{label}</button>;
 }
 
-function PersonDrawer({ mode, person, onClose, onEdit, onChange, onSubmit, catalogs, isSaving }: { mode: 'create' | 'edit' | 'details'; person: Person | null; onClose: () => void; onEdit: () => void; onChange: (person: Person) => void; onSubmit: (event: FormEvent) => void; catalogs: PeopleCatalogs; isSaving: boolean }) {
+function PersonDrawer({ mode, person, originalProfile, onClose, onEdit, onChange, onSubmit, catalogs, isSaving }: { mode: 'create' | 'edit' | 'details'; person: Person | null; originalProfile?: AccessProfile; onClose: () => void; onEdit: () => void; onChange: (person: Person) => void; onSubmit: (event: FormEvent) => void; catalogs: PeopleCatalogs; isSaving: boolean }) {
   useModalFocus(onClose);
   if (!person) return null;
   const title = mode === 'create' ? 'Cadastrar pessoa' : mode === 'edit' ? 'Editar pessoa' : 'Detalhes da pessoa';
@@ -499,10 +515,18 @@ function DetailSection({ title, values }: { title: string; values: [string, stri
   return <section className="mt-7"><h3 className="border-b border-slate-200 pb-2 text-sm font-semibold text-maestro-navy">{title}</h3><dl className="mt-4 grid gap-5 sm:grid-cols-2">{values.map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-1 text-sm font-medium text-slate-700">{value}</dd></div>)}</dl></section>;
 }
 
-function PersonForm({ mode, person, onChange, onSubmit, onCancel, catalogs, isSaving }: { mode: 'create' | 'edit'; person: Person; onChange: (person: Person) => void; onSubmit: (event: FormEvent) => void; onCancel: () => void; catalogs: PeopleCatalogs; isSaving: boolean }) {
+function PersonForm({ mode, person, originalProfile, onChange, onSubmit, onCancel, catalogs, isSaving }: { mode: 'create' | 'edit'; person: Person; originalProfile?: AccessProfile; onChange: (person: Person) => void; onSubmit: (event: FormEvent) => void; onCancel: () => void; catalogs: PeopleCatalogs; isSaving: boolean }) {
   const update = (field: keyof Person, value: string) => onChange({ ...person, [field]: value });
   const departments = catalogs.departamentos.filter((option) => option.empresaId === person.companyId);
   const jobTitles = catalogs.cargos.filter((option) => option.empresaId === person.companyId);
+  const stableOriginalProfile = useRef(originalProfile ?? person.profile).current;
+  const availableProfiles: AccessProfile[] = mode === 'create'
+    ? ['Administrador', 'Colaborador']
+    : stableOriginalProfile === 'Gerente'
+      ? ['Gerente', 'Colaborador']
+      : stableOriginalProfile === 'Administrador'
+        ? ['Administrador', 'Colaborador']
+        : ['Colaborador', 'Gerente', 'Administrador'];
   function changeCompany(companyId: string) {
     const company = catalogs.empresas.find((option) => option.id === companyId);
     onChange({ ...person, companyId, companyName: company?.nome ?? '', departmentId: '', department: '', jobTitleId: '', jobTitle: '' });
@@ -512,7 +536,7 @@ function PersonForm({ mode, person, onChange, onSubmit, onCancel, catalogs, isSa
     if (field === 'department') onChange({ ...person, departmentId: id, department: option?.nome ?? '' });
     else onChange({ ...person, jobTitleId: id, jobTitle: option?.nome ?? '' });
   }
-  return <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col"><div className="flex-1 space-y-7 overflow-y-auto p-6"><section><h3 className="mb-4 text-sm font-semibold text-maestro-navy">Dados de acesso</h3><div className="space-y-4"><FormField label="Nome completo"><input required value={person.name} onChange={(event) => update('name', event.target.value)} className={fieldClass()} /></FormField><FormField label="E-mail corporativo"><input required type="email" value={person.email} onChange={(event) => update('email', event.target.value)} className={fieldClass()} /></FormField><div className="grid gap-4 sm:grid-cols-2"><FormField label="Perfil de acesso"><select required value={person.profile} onChange={(event) => update('profile', event.target.value)} className={fieldClass()}><option>Administrador</option><option>Gerente</option><option>Colaborador</option></select></FormField><FormField label="Status"><select value={person.status} onChange={(event) => update('status', event.target.value)} className={fieldClass()}><option>Ativo</option><option>Inativo</option></select></FormField></div>{person.profile === 'Administrador' && <p className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">Este perfil poderá visualizar todos os departamentos e administrar pessoas e acessos.</p>}{person.profile === 'Gerente' && <p className="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-800">Este gerente poderá visualizar indicadores e pessoas do departamento selecionado.</p>}</div></section><section><h3 className="mb-4 text-sm font-semibold text-maestro-navy">Informações profissionais</h3><div className="grid gap-4 sm:grid-cols-2"><FormField label="Empresa"><select required disabled={mode === 'edit'} value={person.companyId} onChange={(event) => changeCompany(event.target.value)} className={fieldClass()}><option value="">Selecione</option>{catalogs.empresas.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Departamento"><select required value={person.departmentId} onChange={(event) => changeRelated('department', event.target.value, departments)} className={fieldClass()}><option value="">Selecione</option>{departments.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Cargo"><select required value={person.jobTitleId} onChange={(event) => changeRelated('jobTitle', event.target.value, jobTitles)} className={fieldClass()}><option value="">Selecione</option>{jobTitles.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Senioridade"><select required value={person.seniority} onChange={(event) => update('seniority', event.target.value)} className={fieldClass()}><option value="">Selecione</option><option value="Junior">Junior</option><option value="Pleno">Pleno</option><option value="Sênior">Sênior</option></select></FormField><FormField label="Data de contratação"><input required type="date" value={person.hireDate} onChange={(event) => update('hireDate', event.target.value)} className={fieldClass()} /></FormField><FormField label="Centro de custo"><input value={person.costCenter} onChange={(event) => update('costCenter', event.target.value)} className={fieldClass()} /></FormField><FormField label="Identificador"><input required disabled={mode === 'edit'} value={person.id} onChange={(event) => update('id', event.target.value)} className={fieldClass()} /></FormField></div></section></div><footer className="flex justify-end gap-3 border-t border-slate-200 px-6 py-4"><button type="button" disabled={isSaving} onClick={onCancel} className="h-11 rounded-lg border border-slate-300 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancelar</button><button disabled={isSaving} type="submit" className="inline-flex h-11 items-center gap-2 rounded-lg bg-maestro-orange px-5 text-sm font-semibold text-white hover:bg-[#df3500] disabled:opacity-60">{isSaving && <LoaderCircle className="animate-spin" size={17} />}{mode === 'create' ? 'Cadastrar pessoa' : 'Salvar alterações'}</button></footer></form>;
+  return <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col"><div className="flex-1 space-y-7 overflow-y-auto p-6"><section><h3 className="mb-4 text-sm font-semibold text-maestro-navy">Dados de acesso</h3><div className="space-y-4"><FormField label="Nome completo"><input required value={person.name} onChange={(event) => update('name', event.target.value)} className={fieldClass()} /></FormField><FormField label="E-mail corporativo"><input required type="email" value={person.email} onChange={(event) => update('email', event.target.value)} className={fieldClass()} /></FormField><div className="grid gap-4 sm:grid-cols-2"><FormField label="Perfil de acesso"><select required value={person.profile} onChange={(event) => update('profile', event.target.value)} className={fieldClass()}>{availableProfiles.map((profile) => <option key={profile}>{profile}</option>)}</select></FormField><FormField label="Status"><select value={person.status} onChange={(event) => update('status', event.target.value)} className={fieldClass()}><option>Ativo</option><option>Inativo</option></select></FormField></div>{person.profile === 'Administrador' && <p className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">Este perfil poderá visualizar todos os departamentos e administrar pessoas e acessos.</p>}{person.profile === 'Gerente' && <p className="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-800">Este gerente poderá visualizar indicadores e pessoas do departamento selecionado.</p>}{mode === 'edit' && person.profile === 'Colaborador' && <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">Ao salvar, o vínculo de gerência será removido e o acesso passará a ser somente de colaborador.</p>}</div></section><section><h3 className="mb-4 text-sm font-semibold text-maestro-navy">Informações profissionais</h3><div className="grid gap-4 sm:grid-cols-2"><FormField label="Empresa"><select required disabled={mode === 'edit'} value={person.companyId} onChange={(event) => changeCompany(event.target.value)} className={fieldClass()}><option value="">Selecione</option>{catalogs.empresas.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Departamento"><select required value={person.departmentId} onChange={(event) => changeRelated('department', event.target.value, departments)} className={fieldClass()}><option value="">Selecione</option>{departments.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Cargo"><select required value={person.jobTitleId} onChange={(event) => changeRelated('jobTitle', event.target.value, jobTitles)} className={fieldClass()}><option value="">Selecione</option>{jobTitles.map((option) => <option key={option.id} value={option.id}>{option.nome}</option>)}</select></FormField><FormField label="Senioridade"><select required value={person.seniority} onChange={(event) => update('seniority', event.target.value)} className={fieldClass()}><option value="">Selecione</option><option value="Junior">Junior</option><option value="Pleno">Pleno</option><option value="Sênior">Sênior</option></select></FormField><FormField label="Data de contratação"><input required type="date" value={person.hireDate} onChange={(event) => update('hireDate', event.target.value)} className={fieldClass()} /></FormField><FormField label="Centro de custo"><input value={person.costCenter} onChange={(event) => update('costCenter', event.target.value)} className={fieldClass()} /></FormField><FormField label="Identificador"><input required disabled={mode === 'edit'} value={person.id} onChange={(event) => update('id', event.target.value)} className={fieldClass()} /></FormField></div></section></div><footer className="flex justify-end gap-3 border-t border-slate-200 px-6 py-4"><button type="button" disabled={isSaving} onClick={onCancel} className="h-11 rounded-lg border border-slate-300 px-5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancelar</button><button disabled={isSaving} type="submit" className="inline-flex h-11 items-center gap-2 rounded-lg bg-maestro-orange px-5 text-sm font-semibold text-white hover:bg-[#df3500] disabled:opacity-60">{isSaving && <LoaderCircle className="animate-spin" size={17} />}{mode === 'create' ? 'Cadastrar pessoa' : 'Salvar alterações'}</button></footer></form>;
 }
 
 function FormField({ label, children }: { label: string; children: React.ReactNode }) { return <label className="block text-sm font-medium text-slate-600">{label}{children}</label>; }

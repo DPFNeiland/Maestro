@@ -4,6 +4,7 @@ export type UserRole = 'ADMIN' | 'MANAGER' | 'COLLABORATOR';
 export interface AuthenticatedUser {
   id: string;
   name: string;
+  avatarDataUrl?: string | null;
   role: UserRole;
   company: {
     id: string;
