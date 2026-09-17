@@ -5,16 +5,19 @@ import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Linha;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Lote;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.PaginaLotes;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote;
+import espm.qsoftaigovernance.ingestao.application.TipoArquivoCsv;
 import espm.qsoftaigovernance.ingestao.application.spi.LoteImportacaoRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,20 +31,23 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
+    private final JsonMapper json;
 
-    public LoteImportacaoJdbcRepository(JdbcTemplate jdbc) {
+    public LoteImportacaoJdbcRepository(JdbcTemplate jdbc, JsonMapper json) {
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.json = json;
     }
 
     @Override
     public void salvar(Lote lote, String usuarioId, List<Linha> linhas) {
         jdbc.update("""
                 INSERT INTO import_batches (
-                    batch_id, company_id, created_by_user_id, source_file_name, source_sha256,
+                    batch_id, company_id, created_by_user_id, source_file_name, file_type, schema_version, source_sha256,
                     status, total_rows, valid_rows, invalid_rows, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, lote.id(), lote.empresaId(), usuarioId, lote.nomeArquivo(), lote.sha256(),
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, lote.id(), lote.empresaId(), usuarioId, lote.nomeArquivo(), lote.tipoArquivo().name(),
+                lote.versaoEsquema(), lote.sha256(),
                 lote.status().name(), lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(),
                 Timestamp.from(lote.criadoEm()));
 
@@ -49,10 +55,10 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
                 INSERT INTO import_batch_rows (
                     batch_id, row_number, valid, error_message, usage_id, occurred_at, employee_id,
                     company_id, department_id, ai_tool_id, model_id, application, request_count,
-                    input_tokens, output_tokens, latency_ms, request_status, project_id, cost_center
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    input_tokens, output_tokens, latency_ms, request_status, project_id, cost_center, record_data
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, linhas, 100, (statement, linha) -> {
-            var dados = linha.dados();
+            var dados = linha.consumoIa();
             statement.setString(1, lote.id());
             statement.setInt(2, linha.numero());
             statement.setBoolean(3, linha.valida());
@@ -61,23 +67,24 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
                 for (var indice = 5; indice <= 19; indice++) {
                     statement.setNull(indice, Types.NULL);
                 }
-                return;
+            } else {
+                statement.setString(5, dados.id());
+                statement.setObject(6, dados.ocorridoEm());
+                statement.setString(7, dados.colaboradorId());
+                statement.setString(8, dados.empresaId());
+                statement.setString(9, dados.departamentoId());
+                statement.setString(10, dados.ferramentaId());
+                statement.setString(11, dados.modeloId());
+                statement.setString(12, dados.aplicacao());
+                statement.setInt(13, dados.quantidadeRequisicoes());
+                statement.setLong(14, dados.tokensEntrada());
+                statement.setLong(15, dados.tokensSaida());
+                statement.setObject(16, dados.latenciaMs());
+                statement.setString(17, dados.status());
+                statement.setString(18, dados.projetoId());
+                statement.setString(19, dados.centroCusto());
             }
-            statement.setString(5, dados.id());
-            statement.setObject(6, dados.ocorridoEm());
-            statement.setString(7, dados.colaboradorId());
-            statement.setString(8, dados.empresaId());
-            statement.setString(9, dados.departamentoId());
-            statement.setString(10, dados.ferramentaId());
-            statement.setString(11, dados.modeloId());
-            statement.setString(12, dados.aplicacao());
-            statement.setInt(13, dados.quantidadeRequisicoes());
-            statement.setLong(14, dados.tokensEntrada());
-            statement.setLong(15, dados.tokensSaida());
-            statement.setObject(16, dados.latenciaMs());
-            statement.setString(17, dados.status());
-            statement.setString(18, dados.projetoId());
-            statement.setString(19, dados.centroCusto());
+            statement.setString(20, linha.registro() == null ? null : json.writeValueAsString(linha.registro()));
         });
     }
 
@@ -91,19 +98,20 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
     @Override
     public List<Linha> buscarLinhas(String empresaId, String loteId, int pagina, int tamanho) {
         return jdbc.query("""
-                SELECT linha.* FROM import_batch_rows linha
+                SELECT linha.*, lote.file_type FROM import_batch_rows linha
                 JOIN import_batches lote ON lote.batch_id = linha.batch_id
                 WHERE lote.company_id = ? AND lote.batch_id = ?
                 ORDER BY linha.row_number
                 LIMIT ? OFFSET ?
-                """, LoteImportacaoJdbcRepository::mapearLinha, empresaId, loteId, tamanho, pagina * tamanho);
+                """, this::mapearLinha, empresaId, loteId, tamanho, pagina * tamanho);
     }
 
     @Override
     public List<RegistrarConsumoIaCommand> buscarLinhasValidas(String empresaId, String loteId) {
         return buscarLinhas(empresaId, loteId, 0, Integer.MAX_VALUE).stream()
                 .filter(Linha::valida)
-                .map(Linha::dados)
+                .map(Linha::consumoIa)
+                .filter(java.util.Objects::nonNull)
                 .toList();
     }
 
@@ -208,6 +216,8 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
                 resultado.getString("batch_id"),
                 resultado.getString("company_id"),
                 resultado.getString("source_file_name"),
+                TipoArquivoCsv.valueOf(resultado.getString("file_type")),
+                resultado.getString("schema_version"),
                 resultado.getString("source_sha256"),
                 StatusLote.valueOf(resultado.getString("status")),
                 resultado.getInt("total_rows"),
@@ -219,10 +229,11 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
         );
     }
 
-    private static Linha mapearLinha(java.sql.ResultSet resultado, int linha) throws java.sql.SQLException {
+    private Linha mapearLinha(java.sql.ResultSet resultado, int linha) throws java.sql.SQLException {
         var valida = resultado.getBoolean("valid");
+        var tipo = TipoArquivoCsv.valueOf(resultado.getString("file_type"));
         RegistrarConsumoIaCommand dados = null;
-        if (valida) {
+        if (valida && tipo == TipoArquivoCsv.AI_USAGE_LOGS) {
             dados = new RegistrarConsumoIaCommand(
                     resultado.getString("usage_id"),
                     resultado.getObject("occurred_at", java.time.LocalDateTime.class),
@@ -241,7 +252,46 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
                     resultado.getString("cost_center")
             );
         }
-        return new Linha(resultado.getInt("row_number"), valida, resultado.getString("error_message"), dados);
+        var registro = valida ? lerRegistro(resultado.getString("record_data"), tipo, dados) : null;
+        return new Linha(resultado.getInt("row_number"), valida, resultado.getString("error_message"),
+                registro, dados);
+    }
+
+    private Map<String, String> lerRegistro(
+            String conteudo,
+            TipoArquivoCsv tipo,
+            RegistrarConsumoIaCommand consumo
+    ) {
+        if (conteudo == null) {
+            return consumo == null ? Map.of() : registroLegado(consumo);
+        }
+        var no = json.readTree(conteudo);
+        var registro = new LinkedHashMap<String, String>();
+        for (var coluna : tipo.campos().keySet()) {
+            var valor = no.get(coluna);
+            registro.put(coluna, valor == null || valor.isNull() ? "" : valor.asString());
+        }
+        return Collections.unmodifiableMap(registro);
+    }
+
+    private static Map<String, String> registroLegado(RegistrarConsumoIaCommand consumo) {
+        var registro = new LinkedHashMap<String, String>();
+        registro.put("usage_id", consumo.id());
+        registro.put("timestamp", consumo.ocorridoEm().toString());
+        registro.put("employee_id", consumo.colaboradorId());
+        registro.put("company_id", consumo.empresaId());
+        registro.put("department_id", consumo.departamentoId());
+        registro.put("ai_tool_id", consumo.ferramentaId());
+        registro.put("model_id", consumo.modeloId());
+        registro.put("application", consumo.aplicacao());
+        registro.put("request_count", consumo.quantidadeRequisicoes().toString());
+        registro.put("input_tokens", consumo.tokensEntrada().toString());
+        registro.put("output_tokens", consumo.tokensSaida().toString());
+        registro.put("latency_ms", consumo.latenciaMs() == null ? "" : consumo.latenciaMs().toPlainString());
+        registro.put("request_status", consumo.status());
+        registro.put("project_id", consumo.projetoId() == null ? "" : consumo.projetoId());
+        registro.put("cost_center", consumo.centroCusto() == null ? "" : consumo.centroCusto());
+        return Collections.unmodifiableMap(registro);
     }
 
     private static Instant instante(Timestamp timestamp) {
