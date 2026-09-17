@@ -30,7 +30,8 @@ function preencherEEnviarLogin() {
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useAuthStore.setState({ token: null, user: null });
+    sessionStorage.clear();
+    useAuthStore.setState({ token: null, user: null, initialized: true });
   });
 
   function createToken(claims: Record<string, unknown>) {
@@ -41,13 +42,23 @@ describe('LoginForm', () => {
     return `e30.${payload}.assinatura`;
   }
 
+  function sessionResponse(accessToken: string) {
+    return {
+      accessToken,
+      refreshToken: 'refresh-token',
+      tokenType: 'Bearer',
+      accessTokenExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+      refreshTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    };
+  }
+
   it('direciona o administrador global sem vinculá-lo a uma empresa', async () => {
     const accessToken = createToken({
       sub: 'PLATFORM-001',
       roles: ['PLATFORM_ADMIN'],
       exp: Math.floor(Date.now() / 1000) + 300,
     });
-    const request = vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
+    const request = vi.spyOn(authModule, 'login').mockResolvedValue(sessionResponse(accessToken));
 
     renderLogin();
     preencherEEnviarLogin();
@@ -70,7 +81,7 @@ describe('LoginForm', () => {
       roles: ['TENANT_USER'],
       exp: Math.floor(Date.now() / 1000) + 300,
     });
-    vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
+    vi.spyOn(authModule, 'login').mockResolvedValue(sessionResponse(accessToken));
 
     renderLogin();
     preencherEEnviarLogin();
@@ -84,13 +95,16 @@ describe('LoginForm', () => {
   });
 
   it('rejeita uma resposta sem token de acesso', async () => {
-    vi.spyOn(authModule, 'login').mockResolvedValue({});
+    vi.spyOn(authModule, 'login').mockResolvedValue({
+      ...sessionResponse(''),
+      accessToken: '',
+    });
 
     renderLogin();
     preencherEEnviarLogin();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'A resposta de autenticação não contém um token de acesso.',
+      'A resposta de autenticação não contém os tokens esperados.',
     );
     expect(useAuthStore.getState().token).toBeNull();
   });
@@ -102,7 +116,7 @@ describe('LoginForm', () => {
       roles: ['DIRECTOR'],
       exp: Math.floor(Date.now() / 1000) + 300,
     });
-    vi.spyOn(authModule, 'login').mockResolvedValue({ accessToken });
+    vi.spyOn(authModule, 'login').mockResolvedValue(sessionResponse(accessToken));
 
     renderLogin();
     preencherEEnviarLogin();

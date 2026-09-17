@@ -54,7 +54,7 @@ export const adminNavigationSections: AdminNavigationSection[] = [
   },
   {
     id: 'analytics',
-    label: 'Análise',
+    label: 'Análises',
     description: 'Indicadores e desempenho',
     defaultTo: '/admin/dashboard',
     items: [
@@ -73,10 +73,7 @@ export function adminSectionForPath(pathname: string) {
   ) ?? adminNavigationSections[0];
 }
 
-/**
- * Only dashboard routes are live at this stage. The remaining entries make
- * the information architecture explicit without creating empty pages.
- */
+/** Itens futuros permanecem visíveis para explicitar a arquitetura da informação. */
 export const navigationByRole: Record<UserRole, NavigationItem[]> = {
   ADMIN: [
     ...adminNavigationSections[0].items,

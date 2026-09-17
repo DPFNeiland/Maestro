@@ -5,7 +5,7 @@
  */
 import { type PropsWithChildren, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../../store/authStore';
+import { endSession } from '../../services/session';
 import type { AuthenticatedUser } from '../../types/auth';
 import { Header } from './Header';
 import { adminNavigationSections, adminSectionForPath, navigationByRole } from './navigation';
@@ -19,16 +19,13 @@ interface AppShellProps extends PropsWithChildren {
 export function AppShell({ children, user }: AppShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const location = useLocation();
   const adminSection = user.role === 'ADMIN' ? adminSectionForPath(location.pathname) : null;
   const items = adminSection?.items ?? navigationByRole[user.role];
 
-  function handleLogout() {
-    // Primeiro removemos a sessão; depois trocamos a URL para impedir que a
-    // tela protegida continue visível após o logout.
-    logout();
+  async function handleLogout() {
+    await endSession();
     navigate('/login', { replace: true });
   }
 

@@ -8,11 +8,12 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
 import { AppRoutes } from './routes/AppRoutes';
+import { SessionBootstrap } from './routes/SessionBootstrap';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <AppRoutes />
+      <SessionBootstrap><AppRoutes /></SessionBootstrap>
     </BrowserRouter>
   </StrictMode>,
 );
