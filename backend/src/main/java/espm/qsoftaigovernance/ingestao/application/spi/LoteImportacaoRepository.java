@@ -5,6 +5,7 @@ import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Linha;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Lote;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.PaginaLotes;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote;
+import espm.qsoftaigovernance.ingestao.application.TipoArquivoCsv;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,6 +18,18 @@ public interface LoteImportacaoRepository {
     void salvar(Lote lote, String usuarioId, List<Linha> linhas);
 
     Optional<Lote> buscar(String empresaId, String loteId);
+
+    Optional<Lote> buscarParaAtualizacao(String empresaId, String loteId);
+
+    Optional<Lote> buscarPorChaveIdempotencia(
+            String empresaId, TipoArquivoCsv tipoArquivo, String versaoEsquema, String sha256
+    );
+
+    boolean registrarChaveIdempotencia(Lote lote);
+
+    boolean existeVersaoPosterior(String empresaId, String loteId);
+
+    void marcarComoDuplicado(String empresaId, String loteId, Lote loteCanonico);
 
     List<Linha> buscarLinhas(String empresaId, String loteId, int pagina, int tamanho);
 
