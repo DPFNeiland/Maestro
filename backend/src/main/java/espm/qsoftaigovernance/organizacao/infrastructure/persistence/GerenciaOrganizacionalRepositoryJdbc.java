@@ -95,6 +95,17 @@ public class GerenciaOrganizacionalRepositoryJdbc implements GerenciaOrganizacio
     }
 
     @Override
+    public void despromover(String empresaId, String gerenteId) {
+        jdbc.update("DELETE FROM department_primary_managers WHERE company_id = ? AND manager_id = ?",
+                empresaId, gerenteId);
+        var removidos = jdbc.update("DELETE FROM department_managers WHERE company_id = ? AND manager_id = ?",
+                empresaId, gerenteId);
+        if (removidos != 1) {
+            throw new RecursoOrganizacionalNaoEncontradoException("Gerente");
+        }
+    }
+
+    @Override
     public void removerCondicaoPrincipal(String empresaId, String gerenteId) {
         jdbc.update("""
                 DELETE FROM department_primary_managers
