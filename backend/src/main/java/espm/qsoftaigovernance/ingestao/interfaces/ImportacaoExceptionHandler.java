@@ -34,6 +34,8 @@ public class ImportacaoExceptionHandler {
                     "IMPORTACAO_LOTE_NAO_CONFIRMAVEL", exception.getMessage());
             case LOTE_NAO_CANCELAVEL -> problema(HttpStatus.CONFLICT,
                     "IMPORTACAO_LOTE_NAO_CANCELAVEL", exception.getMessage());
+            case CONFLITO_DE_REPROCESSAMENTO -> problema(HttpStatus.CONFLICT,
+                    "IMPORTACAO_CONFLITO_REPROCESSAMENTO", exception.getMessage());
             case CONFLITO_NA_CONFIRMACAO -> problema(HttpStatus.CONFLICT,
                     "IMPORTACAO_CONFLITO_NA_CONFIRMACAO", exception.getMessage());
         };

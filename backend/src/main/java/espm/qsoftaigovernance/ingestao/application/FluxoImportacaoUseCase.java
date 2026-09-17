@@ -25,7 +25,8 @@ public interface FluxoImportacaoUseCase {
             String empresaId,
             String usuarioId,
             String nomeArquivo,
-            byte[] conteudo
+            byte[] conteudo,
+            String loteAnteriorId
     ) {
     }
 
@@ -33,7 +34,8 @@ public interface FluxoImportacaoUseCase {
         PRONTO,
         COM_ERROS,
         CONFIRMADO,
-        CANCELADO
+        CANCELADO,
+        DUPLICADO
     }
 
     record Lote(
@@ -43,6 +45,9 @@ public interface FluxoImportacaoUseCase {
             TipoArquivoCsv tipoArquivo,
             String versaoEsquema,
             String sha256,
+            int versaoProcessamento,
+            String loteAnteriorId,
+            String loteDuplicadoDeId,
             StatusLote status,
             int totalLinhas,
             int linhasValidas,

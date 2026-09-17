@@ -61,7 +61,8 @@ class PostgreSqlSchemaIT {
                 FROM information_schema.tables
                 WHERE table_schema = 'public'
                   AND table_type = 'BASE TABLE'
-                  AND table_name IN ('companies', 'departments', 'job_roles', 'employees', 'auth_users')
+                  AND table_name IN ('companies', 'departments', 'job_roles', 'employees', 'auth_users',
+                      'import_batches', 'import_file_idempotency')
                 """, (resultado, linha) -> resultado.getString(1));
 
         var chavesEstrangeirasObrigatorias = jdbcTemplate.query("""
@@ -76,7 +77,9 @@ class PostgreSqlSchemaIT {
         var migrationsAplicadas = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM flyway_schema_history
-                WHERE version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11')
+                WHERE version IN (
+                    '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'
+                )
                   AND success = TRUE
                 """, Integer.class);
 
@@ -95,13 +98,14 @@ class PostgreSqlSchemaIT {
                 """, Integer.class);
 
         assertThat(tabelasObrigatorias).containsExactlyInAnyOrder(
-                "companies", "departments", "job_roles", "employees", "auth_users"
+                "companies", "departments", "job_roles", "employees", "auth_users",
+                "import_batches", "import_file_idempotency"
         );
         assertThat(chavesEstrangeirasObrigatorias).containsExactlyInAnyOrder(
                 "fk_employees_company", "fk_employees_department",
                 "fk_employees_job_role", "fk_auth_users_employee"
         );
-        assertThat(migrationsAplicadas).isEqualTo(11);
+        assertThat(migrationsAplicadas).isEqualTo(16);
         assertThat(colunasOpcionais).isEqualTo(5);
         assertThat(entityManagerFactory.getMetamodel().getEntities())
                 .extracting(entidade -> entidade.getJavaType().getSimpleName())
@@ -120,6 +124,29 @@ class PostgreSqlSchemaIT {
                   )
                 """, Integer.class);
         assertThat(restricoesDaV11).isEqualTo(4);
+
+        var colunasDaV16 = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND (table_name, column_name) IN (
+                      ('import_batches', 'processing_version'),
+                      ('import_batches', 'previous_batch_id'),
+                      ('import_batches', 'duplicate_of_batch_id')
+                  )
+                """, Integer.class);
+        var restricoesDaV16 = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.table_constraints
+                WHERE constraint_schema = 'public'
+                  AND constraint_name IN (
+                      'fk_import_batches_previous', 'fk_import_batches_duplicate',
+                      'uk_import_batches_previous', 'ck_import_batches_lineage',
+                      'uk_import_file_idempotency_batch'
+                  )
+                """, Integer.class);
+        assertThat(colunasDaV16).isEqualTo(3);
+        assertThat(restricoesDaV16).isEqualTo(5);
     }
 
     @Test
