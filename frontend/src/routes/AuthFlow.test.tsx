@@ -32,6 +32,14 @@ describe('fluxo integrado de autenticação', () => {
         accessTokenExpiresAt: new Date(Date.now() + 300_000).toISOString(),
         refreshTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        id: 'EMP-001', nomeCompleto: 'Pessoa Teste', nomePreferencia: null,
+        avatarDataUrl: null, email: 'pessoa@empresa.com', empresaId: 'COMP-001',
+        empresaNome: 'Empresa Teste', departamentoId: 'DEP-001', departamentoNome: 'Produto',
+        cargo: 'Analista', senioridade: 'Pleno', dataContratacao: '2025-03-10',
+        centroCusto: null, gerenteNome: null, perfil: 'COLLABORATOR', ativo: true,
+        ultimoAcesso: null,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
     render(
@@ -44,13 +52,15 @@ describe('fluxo integrado de autenticação', () => {
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'senha-segura' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    expect(await screen.findByRole('button', { name: 'Sair da conta' })).toBeInTheDocument();
+    await screen.findByText('Empresa Teste');
+    const profileMenu = screen.getByRole('button', { name: 'Abrir menu de Pessoa Teste' });
     expect(useAuthStore.getState().token).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Sair da conta' }));
+    fireEvent.click(profileMenu);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sair' }));
 
     expect(await screen.findByRole('heading', { name: 'Boas-vindas ao Maestro' })).toBeInTheDocument();
     expect(useAuthStore.getState().token).toBeNull();
     expect(sessionStorage.getItem('maestro.refreshToken')).toBeNull();
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({ refreshToken: 'refresh-1' });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({ refreshToken: 'refresh-1' });
   });
 });

@@ -6,8 +6,8 @@ const focusableSelector = [
 ].join(',');
 
 /** Mantém o foco dentro de uma superfície modal e o devolve ao elemento de origem. */
-export function useModalFocus(onClose: () => void) {
-  const containerRef = useRef<HTMLElement>(null);
+export function useModalFocus<T extends HTMLElement = HTMLElement>(onClose: () => void) {
+  const containerRef = useRef<T>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 

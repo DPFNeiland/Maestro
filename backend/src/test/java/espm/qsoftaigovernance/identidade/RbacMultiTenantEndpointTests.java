@@ -108,6 +108,32 @@ class RbacMultiTenantEndpointTests {
     }
 
     @Test
+    void despromoveGerenteSomenteParaColaboradorERemoveVinculos() throws Exception {
+        corpo(promover("A", "M1", true), 201);
+        autenticar(email("A-M1"), SENHA);
+
+        var resposta = enviar("DELETE", gerentes("A") + "/" + id("A-M1"), null, tokenAdmin);
+
+        assertThat(resposta.statusCode()).isEqualTo(204);
+        assertThat(jdbc.queryForObject(
+                "SELECT access_role FROM auth_users WHERE company_id = ? AND user_id = ?",
+                String.class, id("A-C"), id("A-M1")
+        )).isEqualTo("COLLABORATOR");
+        assertThat(contar("department_managers", "manager_id", id("A-M1"))).isZero();
+        assertThat(contar("department_primary_managers", "manager_id", id("A-M1"))).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL
+                """, Integer.class, id("A-M1"))).isZero();
+
+        var naoGerente = enviar("DELETE", gerentes("A") + "/" + id("A-E1"), null, tokenAdmin);
+        assertThat(naoGerente.statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject(
+                "SELECT access_role FROM auth_users WHERE company_id = ? AND user_id = ?",
+                String.class, id("A-C"), id("A-E1")
+        )).isEqualTo("COLLABORATOR");
+    }
+
+    @Test
     void gerenteConsultaSomenteSeuDepartamentoENaoExecutaMutacoes() throws Exception {
         promover("A", "M1", true);
         var tokenGerente = autenticar(email("A-M1"), SENHA);
@@ -326,7 +352,7 @@ class RbacMultiTenantEndpointTests {
                 .put("cargoId", id(sufixo.substring(0, 1) + "-CARGO"))
                 .put("senioridade", "Pleno").put("dataContratacao", "2026-01-01")
                 .put("centroCusto", "CC-1").put("email", email).put("senha", SENHA)
-                .put("perfil", "TENANT_USER").put("ativo", true);
+                .put("perfil", "COLLABORATOR").put("ativo", true);
     }
 
     private String autenticar(String email, String senha) throws Exception {

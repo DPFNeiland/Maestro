@@ -103,6 +103,19 @@ export function updatePerson(empresaId: string, personId: string, request: SaveP
   });
 }
 
+export function promotePersonToManager(empresaId: string, personId: string, principal = false) {
+  return apiRequest(`/api/v1/empresas/${encodeURIComponent(empresaId)}/gerentes`, {
+    method: 'POST',
+    body: JSON.stringify({ funcionarioId: personId, principal }),
+  });
+}
+
+export function demoteManagerToCollaborator(empresaId: string, personId: string) {
+  return apiRequest(`/api/v1/empresas/${encodeURIComponent(empresaId)}/gerentes/${encodeURIComponent(personId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export function updatePersonStatus(empresaId: string, personId: string, ativo: boolean) {
   return apiRequest(`/api/v1/admin/pessoas/${encodeURIComponent(empresaId)}/${encodeURIComponent(personId)}/status`, {
     method: 'PATCH',

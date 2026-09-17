@@ -44,8 +44,8 @@ public class GerenciarGerenteService implements GerenciarGerenteUseCase {
         if (!usuario.ativo()) {
             throw new GerenteInvalidoException("Somente um funcionário ativo pode ser promovido a gerente");
         }
-        if (usuario.perfil() != PapelAcesso.TENANT_USER) {
-            throw new GerenteConflitoException("Somente TENANT_USER pode ser promovido a gerente");
+        if (usuario.perfil() != PapelAcesso.COLLABORATOR) {
+            throw new GerenteConflitoException("Somente COLLABORATOR pode ser promovido a gerente");
         }
         try {
             var gerente = organizacao.promover(empresaId, usuario.id(), comando.principal());
@@ -74,6 +74,19 @@ public class GerenciarGerenteService implements GerenciarGerenteUseCase {
         } catch (ConflitoOrganizacionalException exception) {
             throw new GerenteConflitoException(exception);
         }
+    }
+
+    @Override
+    @Transactional
+    public void despromover(String empresaId, String gerenteId) {
+        var usuario = usuarios.consultar(empresaId, gerenteId)
+                .orElseThrow(UsuarioNaoEncontradoException::new);
+        if (usuario.perfil() != PapelAcesso.MANAGER) {
+            throw new GerenteConflitoException("Somente MANAGER pode ser despromovido para COLLABORATOR");
+        }
+        organizacao.despromover(empresaId, gerenteId);
+        usuarios.alterarPerfil(empresaId, gerenteId, PapelAcesso.COLLABORATOR);
+        usuarios.revogarRefreshTokens(gerenteId, clock.instant());
     }
 
     @Override
