@@ -6,6 +6,7 @@ import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Lote;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.PaginaLotes;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Preview;
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote;
+import espm.qsoftaigovernance.ingestao.application.TipoArquivoCsv;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,7 +21,8 @@ public final class ImportacaoHttpDto {
 
     static LoteResponse lote(Lote lote) {
         return new LoteResponse(
-                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.sha256(), lote.status(),
+                lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.tipoArquivo(), lote.versaoEsquema(),
+                lote.sha256(), lote.status(),
                 lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(),
                 lote.confirmadoEm(), lote.canceladoEm()
         );
@@ -43,7 +45,7 @@ public final class ImportacaoHttpDto {
     private static LinhaPreviewResponse linha(Linha linha) {
         return new LinhaPreviewResponse(
                 linha.numero(), linha.valida(), linha.erro(),
-                linha.dados() == null ? null : consumo(linha.dados())
+                linha.consumoIa() != null ? consumo(linha.consumoIa()) : linha.registro()
         );
     }
 
@@ -60,6 +62,8 @@ public final class ImportacaoHttpDto {
             String id,
             String empresaId,
             String nomeArquivo,
+            TipoArquivoCsv tipoArquivo,
+            String versaoEsquema,
             String sha256,
             StatusLote status,
             int totalLinhas,
@@ -75,7 +79,7 @@ public final class ImportacaoHttpDto {
             int numero,
             boolean valida,
             String erro,
-            ConsumoIaResponse dados
+            Object dados
     ) {
     }
 

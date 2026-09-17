@@ -22,6 +22,10 @@ public class ImportacaoExceptionHandler {
         return switch (exception.tipo()) {
             case REQUISICAO_INVALIDA -> problema(HttpStatus.BAD_REQUEST,
                     "IMPORTACAO_REQUISICAO_INVALIDA", exception.getMessage());
+            case TIPO_ARQUIVO_DESCONHECIDO -> problema(HttpStatus.BAD_REQUEST,
+                    "IMPORTACAO_TIPO_DESCONHECIDO", exception.getMessage());
+            case ESQUEMA_INVALIDO -> problema(HttpStatus.BAD_REQUEST,
+                    "IMPORTACAO_ESQUEMA_INVALIDO", exception.getMessage());
             case ARQUIVO_MUITO_GRANDE -> problema(HttpStatusCode.valueOf(413),
                     "IMPORTACAO_ARQUIVO_MUITO_GRANDE", exception.getMessage());
             case LOTE_NAO_ENCONTRADO -> problema(HttpStatus.NOT_FOUND,
