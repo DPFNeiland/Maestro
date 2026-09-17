@@ -3,9 +3,11 @@
  * Dashboard e perfil fornecem apenas seu conteúdo; este componente fornece
  * menu lateral, cabeçalho, área rolável e comportamento de logout.
  */
-import { type PropsWithChildren, useRef, useState } from 'react';
+import { type PropsWithChildren, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { getMyProfile, profileDisplayName } from '../../services/profile';
 import { endSession } from '../../services/session';
+import { useAuthStore } from '../../store/authStore';
 import type { AuthenticatedUser } from '../../types/auth';
 import { Header } from './Header';
 import { adminNavigationSections, adminSectionForPath, navigationByRole } from './navigation';
@@ -19,10 +21,29 @@ interface AppShellProps extends PropsWithChildren {
 export function AppShell({ children, user }: AppShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const token = useAuthStore((state) => state.token);
+  const updateUser = useAuthStore((state) => state.updateUser);
   const navigate = useNavigate();
   const location = useLocation();
   const adminSection = user.role === 'ADMIN' ? adminSectionForPath(location.pathname) : null;
   const items = adminSection?.items ?? navigationByRole[user.role];
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    void getMyProfile(controller.signal).then((profile) => {
+      updateUser({
+        name: profileDisplayName(profile),
+        avatarDataUrl: profile.avatarDataUrl,
+        company: profile.empresaId
+          ? { id: profile.empresaId, name: profile.empresaNome ?? profile.empresaId }
+          : null,
+      });
+    }).catch(() => {
+      // A tela atual continua utilizável se o resumo do perfil estiver indisponível.
+    });
+    return () => controller.abort();
+  }, [token, updateUser]);
 
   async function handleLogout() {
     await endSession();
