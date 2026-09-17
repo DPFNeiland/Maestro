@@ -4,6 +4,7 @@ import espm.qsoftaigovernance.governanca.application.RegistrarConsumoIaCommand;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** API pública do fluxo de upload, preview e confirmação de lotes do MVP. */
 public interface FluxoImportacaoUseCase {
@@ -39,6 +40,8 @@ public interface FluxoImportacaoUseCase {
             String id,
             String empresaId,
             String nomeArquivo,
+            TipoArquivoCsv tipoArquivo,
+            String versaoEsquema,
             String sha256,
             StatusLote status,
             int totalLinhas,
@@ -54,7 +57,8 @@ public interface FluxoImportacaoUseCase {
             int numero,
             boolean valida,
             String erro,
-            RegistrarConsumoIaCommand dados
+            Map<String, String> registro,
+            RegistrarConsumoIaCommand consumoIa
     ) {
     }
 

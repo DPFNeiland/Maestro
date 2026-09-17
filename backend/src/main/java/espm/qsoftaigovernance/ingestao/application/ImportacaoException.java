@@ -16,6 +16,8 @@ public class ImportacaoException extends RuntimeException {
 
     public enum Tipo {
         REQUISICAO_INVALIDA,
+        TIPO_ARQUIVO_DESCONHECIDO,
+        ESQUEMA_INVALIDO,
         ARQUIVO_MUITO_GRANDE,
         LOTE_NAO_ENCONTRADO,
         LOTE_NAO_CONFIRMAVEL,
