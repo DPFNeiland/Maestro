@@ -67,7 +67,7 @@ class DepartamentosAdminPersistenceTests {
 
         usuarios.cadastrar(new AdministrarUsuarioUseCase.CadastrarUsuario(
                 gerenteId(), empresaId(), departamentoId(), cargoId(), "Sênior", LocalDate.of(2024, 3, 1),
-                "CC-ENG", "Gerente Principal", emailGerente(), "senha-temporaria-segura", PapelAcesso.TENANT_USER, true
+                "CC-ENG", "Gerente Principal", emailGerente(), "senha-temporaria-segura", PapelAcesso.COLLABORATOR, true
         ));
         gerentes.promover(
                 empresaId(), new GerenciarGerenteUseCase.PromoverGerente(gerenteId(), true)

@@ -7,6 +7,7 @@ interface AuthState {
   user: AuthenticatedUser | null;
   initialized: boolean;
   setSession: (token: string, user: AuthenticatedUser) => void;
+  updateUser: (changes: Partial<Pick<AuthenticatedUser, 'name' | 'avatarDataUrl' | 'company'>>) => void;
   clearSession: () => void;
   markInitialized: () => void;
 }
@@ -16,6 +17,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   initialized: false,
   setSession: (token, user) => set({ token, user, initialized: true }),
+  updateUser: (changes) => set((state) => ({ user: state.user ? { ...state.user, ...changes } : null })),
   clearSession: () => set({ token: null, user: null, initialized: true }),
   markInitialized: () => set({ initialized: true }),
 }));
