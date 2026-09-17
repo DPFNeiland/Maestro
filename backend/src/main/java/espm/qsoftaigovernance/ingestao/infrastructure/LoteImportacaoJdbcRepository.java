@@ -7,6 +7,7 @@ import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.Pagina
 import espm.qsoftaigovernance.ingestao.application.FluxoImportacaoUseCase.StatusLote;
 import espm.qsoftaigovernance.ingestao.application.TipoArquivoCsv;
 import espm.qsoftaigovernance.ingestao.application.spi.LoteImportacaoRepository;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -44,10 +45,12 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
         jdbc.update("""
                 INSERT INTO import_batches (
                     batch_id, company_id, created_by_user_id, source_file_name, file_type, schema_version, source_sha256,
+                    processing_version, previous_batch_id, duplicate_of_batch_id,
                     status, total_rows, valid_rows, invalid_rows, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, lote.id(), lote.empresaId(), usuarioId, lote.nomeArquivo(), lote.tipoArquivo().name(),
-                lote.versaoEsquema(), lote.sha256(),
+                lote.versaoEsquema(), lote.sha256(), lote.versaoProcessamento(), lote.loteAnteriorId(),
+                lote.loteDuplicadoDeId(),
                 lote.status().name(), lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(),
                 Timestamp.from(lote.criadoEm()));
 
@@ -93,6 +96,87 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
         return jdbc.query("""
                 SELECT * FROM import_batches WHERE company_id = ? AND batch_id = ?
                 """, LoteImportacaoJdbcRepository::mapearLote, empresaId, loteId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Lote> buscarParaAtualizacao(String empresaId, String loteId) {
+        return jdbc.query("""
+                SELECT * FROM import_batches
+                WHERE company_id = ? AND batch_id = ?
+                FOR UPDATE
+                """, LoteImportacaoJdbcRepository::mapearLote, empresaId, loteId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Lote> buscarPorChaveIdempotencia(
+            String empresaId,
+            TipoArquivoCsv tipoArquivo,
+            String versaoEsquema,
+            String sha256
+    ) {
+        return jdbc.query("""
+                SELECT lote.*
+                FROM import_file_idempotency chave
+                JOIN import_batches lote ON lote.batch_id = chave.canonical_batch_id
+                WHERE chave.company_id = ? AND chave.file_type = ?
+                  AND chave.schema_version = ? AND chave.source_sha256 = ?
+                """, LoteImportacaoJdbcRepository::mapearLote,
+                empresaId, tipoArquivo.name(), versaoEsquema, sha256).stream().findFirst();
+    }
+
+    @Override
+    public boolean registrarChaveIdempotencia(Lote lote) {
+        var parametros = new Object[]{
+                lote.empresaId(), lote.tipoArquivo().name(), lote.versaoEsquema(), lote.sha256(),
+                lote.id(), Timestamp.from(lote.criadoEm())
+        };
+        if (usaPostgreSql()) {
+            return jdbc.update("""
+                    INSERT INTO import_file_idempotency (
+                        company_id, file_type, schema_version, source_sha256, canonical_batch_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (company_id, file_type, schema_version, source_sha256) DO NOTHING
+                    """, parametros) == 1;
+        }
+        return jdbc.update("""
+                MERGE INTO import_file_idempotency AS destino
+                USING (VALUES (?, ?, ?, ?, ?, ?)) AS origem (
+                    company_id, file_type, schema_version, source_sha256, canonical_batch_id, created_at
+                )
+                ON destino.company_id = origem.company_id
+                    AND destino.file_type = origem.file_type
+                    AND destino.schema_version = origem.schema_version
+                    AND destino.source_sha256 = origem.source_sha256
+                WHEN NOT MATCHED THEN INSERT (
+                    company_id, file_type, schema_version, source_sha256, canonical_batch_id, created_at
+                ) VALUES (
+                    origem.company_id, origem.file_type, origem.schema_version, origem.source_sha256,
+                    origem.canonical_batch_id, origem.created_at
+                )
+                """, parametros) == 1;
+    }
+
+    @Override
+    public boolean existeVersaoPosterior(String empresaId, String loteId) {
+        var quantidade = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM import_batches
+                WHERE company_id = ? AND previous_batch_id = ?
+                """, Integer.class, empresaId, loteId);
+        return quantidade != null && quantidade > 0;
+    }
+
+    @Override
+    public void marcarComoDuplicado(String empresaId, String loteId, Lote loteCanonico) {
+        jdbc.update("DELETE FROM import_batch_rows WHERE batch_id = ?", loteId);
+        var alterados = jdbc.update("""
+                UPDATE import_batches
+                SET status = 'DUPLICADO', total_rows = 0, valid_rows = 0, invalid_rows = 0,
+                    processing_version = ?, previous_batch_id = NULL, duplicate_of_batch_id = ?
+                WHERE company_id = ? AND batch_id = ?
+                """, loteCanonico.versaoProcessamento(), loteCanonico.id(), empresaId, loteId);
+        if (alterados != 1) {
+            throw new IllegalStateException("O lote concorrente não pôde ser marcado como duplicado.");
+        }
     }
 
     @Override
@@ -219,6 +303,9 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
                 TipoArquivoCsv.valueOf(resultado.getString("file_type")),
                 resultado.getString("schema_version"),
                 resultado.getString("source_sha256"),
+                resultado.getInt("processing_version"),
+                resultado.getString("previous_batch_id"),
+                resultado.getString("duplicate_of_batch_id"),
                 StatusLote.valueOf(resultado.getString("status")),
                 resultado.getInt("total_rows"),
                 resultado.getInt("valid_rows"),
@@ -296,6 +383,11 @@ public class LoteImportacaoJdbcRepository implements LoteImportacaoRepository {
 
     private static Instant instante(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    private boolean usaPostgreSql() {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
+                "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
     }
 
     private static int totalPaginas(long total, int tamanho) {

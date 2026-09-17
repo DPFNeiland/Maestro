@@ -22,6 +22,7 @@ public class ImportacaoException extends RuntimeException {
         LOTE_NAO_ENCONTRADO,
         LOTE_NAO_CONFIRMAVEL,
         LOTE_NAO_CANCELAVEL,
+        CONFLITO_DE_REPROCESSAMENTO,
         CONFLITO_NA_CONFIRMACAO
     }
 }

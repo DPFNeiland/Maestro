@@ -114,6 +114,9 @@ class ImportacaoEndpointTests {
         var lote = json.readTree(upload.body());
         var loteId = lote.get("id").asString();
         assertThat(lote.get("status").asString()).isEqualTo("PRONTO");
+        assertThat(lote.get("versaoProcessamento").asInt()).isOne();
+        assertThat(lote.get("loteAnteriorId").isNull()).isTrue();
+        assertThat(lote.get("loteDuplicadoDeId").isNull()).isTrue();
         assertThat(lote.get("totalLinhas").asInt()).isOne();
         assertThat(quantidadeFinal()).isZero();
 
@@ -138,6 +141,75 @@ class ImportacaoEndpointTests {
         var historico = get("", id("CA"), tokenA);
         assertThat(json.readTree(historico.body()).get("totalElementos").asLong()).isOne();
         assertErro(acao(loteId, "confirmacao", id("CA"), tokenA), 422);
+        assertThat(quantidadeFinal()).isOne();
+    }
+
+    @Test
+    void reenvioDoMesmoArquivoCriaTentativaRastreavelSemDuplicarStagingOuCargaFinal() throws Exception {
+        var conteudo = csv(id("UIDEMP"), id("CA"));
+        var primeiro = json.readTree(upload(conteudo, id("CA"), tokenA).body());
+        var loteCanonicoId = primeiro.get("id").asString();
+
+        assertThat(acao(loteCanonicoId, "confirmacao", id("CA"), tokenA).statusCode()).isEqualTo(200);
+        var reenvio = upload(conteudo, id("CA"), tokenA);
+
+        assertThat(reenvio.statusCode()).isEqualTo(200);
+        var duplicado = json.readTree(reenvio.body());
+        var loteDuplicadoId = duplicado.get("id").asString();
+        assertThat(loteDuplicadoId).isNotEqualTo(loteCanonicoId);
+        assertThat(duplicado.get("status").asString()).isEqualTo("DUPLICADO");
+        assertThat(duplicado.get("versaoProcessamento").asInt()).isOne();
+        assertThat(duplicado.get("loteAnteriorId").isNull()).isTrue();
+        assertThat(duplicado.get("loteDuplicadoDeId").asString()).isEqualTo(loteCanonicoId);
+        assertThat(duplicado.get("totalLinhas").asInt()).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM import_batches WHERE company_id = ?", Integer.class, id("CA")))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM import_batch_rows linha
+                JOIN import_batches lote ON lote.batch_id = linha.batch_id
+                WHERE lote.company_id = ?
+                """, Integer.class, id("CA"))).isOne();
+        assertThat(quantidadeFinal()).isOne();
+
+        var preview = json.readTree(get("/" + loteDuplicadoId + "/preview", id("CA"), tokenA).body());
+        assertThat(preview.get("totalElementos").asInt()).isZero();
+        assertThat(preview.get("linhas")).isEmpty();
+        assertErro(acao(loteDuplicadoId, "confirmacao", id("CA"), tokenA), 422);
+        assertThat(quantidadeFinal()).isOne();
+    }
+
+    @Test
+    void arquivoCorrigidoCriaNovaVersaoVinculadaEPodeSerConfirmado() throws Exception {
+        var usoId = id("UCORRIGIDO");
+        var invalido = csv(usoId, id("CA")).replace(",1,120,80,", ",valor-invalido,120,80,");
+        var loteAnterior = json.readTree(upload(invalido, id("CA"), tokenA).body());
+        var loteAnteriorId = loteAnterior.get("id").asString();
+        assertThat(loteAnterior.get("status").asString()).isEqualTo("COM_ERROS");
+        assertThat(loteAnterior.get("versaoProcessamento").asInt()).isOne();
+
+        var correcao = upload(csv(usoId, id("CA")), "ai_usage_logs.csv", id("CA"), tokenA, loteAnteriorId);
+
+        assertThat(correcao.statusCode()).isEqualTo(201);
+        var novaVersao = json.readTree(correcao.body());
+        var novaVersaoId = novaVersao.get("id").asString();
+        assertThat(novaVersao.get("status").asString()).isEqualTo("PRONTO");
+        assertThat(novaVersao.get("versaoProcessamento").asInt()).isEqualTo(2);
+        assertThat(novaVersao.get("loteAnteriorId").asString()).isEqualTo(loteAnteriorId);
+        assertThat(novaVersao.get("loteDuplicadoDeId").isNull()).isTrue();
+        assertThat(acao(novaVersaoId, "confirmacao", id("CA"), tokenA).statusCode()).isEqualTo(200);
+        assertThat(quantidadeFinal()).isOne();
+
+        var outraCorrecao = csv(usoId + "-2", id("CA"));
+        var conflito = upload(
+                outraCorrecao, "ai_usage_logs.csv", id("CA"), tokenA, loteAnteriorId
+        );
+        assertErro(conflito, 409);
+        assertThat(json.readTree(conflito.body()).get("codigo").asString())
+                .isEqualTo("IMPORTACAO_CONFLITO_REPROCESSAMENTO");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM import_batches WHERE company_id = ?", Integer.class, id("CA")))
+                .isEqualTo(2);
         assertThat(quantidadeFinal()).isOne();
     }
 
@@ -334,11 +406,23 @@ class ImportacaoEndpointTests {
 
     private HttpResponse<String> upload(String csv, String nomeArquivo, String empresaId, String token)
             throws Exception {
+        return upload(csv, nomeArquivo, empresaId, token, null);
+    }
+
+    private HttpResponse<String> upload(
+            String csv,
+            String nomeArquivo,
+            String empresaId,
+            String token,
+            String loteAnteriorId
+    ) throws Exception {
         var limite = "----qsoft" + UUID.randomUUID();
         var corpo = "--" + limite + "\r\n"
                 + "Content-Disposition: form-data; name=\"arquivo\"; filename=\"" + nomeArquivo + "\"\r\n"
                 + "Content-Type: text/csv\r\n\r\n" + csv + "\r\n--" + limite + "--\r\n";
-        var request = request("?empresaId=" + codificar(empresaId), token)
+        var query = "?empresaId=" + codificar(empresaId)
+                + (loteAnteriorId == null ? "" : "&loteAnteriorId=" + codificar(loteAnteriorId));
+        var request = request(query, token)
                 .header("Content-Type", "multipart/form-data; boundary=" + limite)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(corpo.getBytes(StandardCharsets.UTF_8))).build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());

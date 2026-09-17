@@ -22,7 +22,8 @@ public final class ImportacaoHttpDto {
     static LoteResponse lote(Lote lote) {
         return new LoteResponse(
                 lote.id(), lote.empresaId(), lote.nomeArquivo(), lote.tipoArquivo(), lote.versaoEsquema(),
-                lote.sha256(), lote.status(),
+                lote.sha256(), lote.versaoProcessamento(), lote.loteAnteriorId(), lote.loteDuplicadoDeId(),
+                lote.status(),
                 lote.totalLinhas(), lote.linhasValidas(), lote.linhasInvalidas(), lote.criadoEm(),
                 lote.confirmadoEm(), lote.canceladoEm()
         );
@@ -65,6 +66,9 @@ public final class ImportacaoHttpDto {
             TipoArquivoCsv tipoArquivo,
             String versaoEsquema,
             String sha256,
+            int versaoProcessamento,
+            String loteAnteriorId,
+            String loteDuplicadoDeId,
             StatusLote status,
             int totalLinhas,
             int linhasValidas,

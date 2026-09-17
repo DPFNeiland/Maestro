@@ -3,11 +3,10 @@ info:
   title: MAESTRO - API de Importação
   version: 1.0.0
   description: >-
-    Fluxo autenticado de staging, preview, confirmação e cancelamento de lotes CSV.
-    Esta primeira fatia vertical do MVP aceita ai_usage_logs.csv em UTF-8, com até
-    5 MB e 10000 linhas. Os demais arquivos do lote corporativo serão conectados
-    ao mesmo ciclo por adapters de formato específicos, sem alterar os estados e
-    garantias deste contrato.
+    Fluxo autenticado de staging, preview, confirmação, cancelamento e reprocessamento
+    idempotente dos 17 tipos de CSV do MVP. Arquivos em UTF-8 podem possuir até 5 MB
+    e 10000 linhas. A persistência final implementada neste fluxo continua restrita
+    a ai_usage_logs.csv; os demais tipos ficam disponíveis no staging validado.
 servers:
   - url: http://127.0.0.1:8080
 security:
@@ -19,6 +18,7 @@ paths:
       operationId: analisarLote
       parameters:
         - $ref: '#/components/parameters/EmpresaId'
+        - $ref: '#/components/parameters/LoteAnteriorId'
       requestBody:
         required: true
         content:
@@ -34,8 +34,15 @@ paths:
               arquivo:
                 contentType: text/csv
       responses:
+        '200':
+          description: >-
+            Reenvio idêntico registrado como nova tentativa rastreável, com status
+            DUPLICADO e vínculo ao lote canônico, sem repetir staging ou carga final.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lote' }
         '201':
-          description: Lote criado no staging; nenhum consumo final foi persistido.
+          description: Novo lote ou nova versão criada no staging; nenhuma carga final foi persistida.
           headers:
             Location:
               schema: { type: string, format: uri-reference }
@@ -45,6 +52,7 @@ paths:
         '400': { $ref: '#/components/responses/RequisicaoInvalida' }
         '401': { $ref: '#/components/responses/NaoAutenticado' }
         '403': { $ref: '#/components/responses/AcessoNegado' }
+        '409': { $ref: '#/components/responses/Conflito' }
         '413': { $ref: '#/components/responses/ArquivoMuitoGrande' }
         '500': { $ref: '#/components/responses/ErroInterno' }
     get:
@@ -159,6 +167,14 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    LoteAnteriorId:
+      name: loteAnteriorId
+      in: query
+      required: false
+      schema: { type: string, format: uuid }
+      description: >-
+        Lote imediatamente anterior quando o arquivo enviado é uma versão corrigida.
+        Deve pertencer ao mesmo tenant, tipo de CSV e versão de esquema.
     Pagina:
       name: pagina
       in: query
@@ -170,17 +186,23 @@ components:
   schemas:
     Lote:
       type: object
-      required: [id, empresaId, nomeArquivo, sha256, status, totalLinhas,
-                 linhasValidas, linhasInvalidas, criadoEm]
+      required: [id, empresaId, nomeArquivo, tipoArquivo, versaoEsquema, sha256,
+                 versaoProcessamento, status, totalLinhas, linhasValidas,
+                 linhasInvalidas, criadoEm]
       properties:
         id: { type: string, format: uuid }
         empresaId: { type: string }
         nomeArquivo: { type: string }
+        tipoArquivo: { type: string }
+        versaoEsquema: { type: string, example: v1 }
         sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        versaoProcessamento: { type: integer, minimum: 1 }
+        loteAnteriorId: { type: [string, 'null'], format: uuid }
+        loteDuplicadoDeId: { type: [string, 'null'], format: uuid }
         status:
           type: string
-          enum: [PRONTO, COM_ERROS, CONFIRMADO, CANCELADO]
-        totalLinhas: { type: integer, minimum: 1 }
+          enum: [PRONTO, COM_ERROS, CONFIRMADO, CANCELADO, DUPLICADO]
+        totalLinhas: { type: integer, minimum: 0 }
         linhasValidas: { type: integer, minimum: 0 }
         linhasInvalidas: { type: integer, minimum: 0 }
         criadoEm: { type: string, format: date-time }
