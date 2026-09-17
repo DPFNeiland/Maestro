@@ -142,6 +142,94 @@ class ImportacaoEndpointTests {
     }
 
     @Test
+    void arquivoValidoDeOutroTipoFicaDisponivelNoStagingComTipoEVersao() throws Exception {
+        var conteudo = "company_id,company_name,industry,company_size,employee_count\n"
+                + id("CA") + ",Empresa importada,Tecnologia,Pequena,25\n";
+
+        var upload = upload(conteudo, "companies.csv", id("CA"), tokenA);
+
+        assertThat(upload.statusCode()).isEqualTo(201);
+        var lote = json.readTree(upload.body());
+        assertThat(lote.get("tipoArquivo").asString()).isEqualTo("COMPANIES");
+        assertThat(lote.get("versaoEsquema").asString()).isEqualTo("v1");
+        assertThat(lote.get("status").asString()).isEqualTo("PRONTO");
+        var preview = json.readTree(get("/" + lote.get("id").asString() + "/preview", id("CA"), tokenA).body());
+        assertThat(preview.get("linhas")).singleElement().satisfies(linha -> {
+            assertThat(linha.get("valida").asBoolean()).isTrue();
+            assertThat(linha.at("/dados/company_id").asString()).isEqualTo(id("CA"));
+            assertThat(linha.at("/dados/company_name").asString()).isEqualTo("Empresa importada");
+            assertThat(linha.at("/dados/employee_count").asString()).isEqualTo("25");
+        });
+        assertErro(acao(lote.get("id").asString(), "confirmacao", id("CA"), tokenA), 422);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM companies WHERE company_id = ?", Integer.class, id("CA")
+        )).isOne();
+    }
+
+    @Test
+    void tipoDesconhecidoEhRejeitadoComMotivoExplicitoSemCriarStaging() throws Exception {
+        var resposta = upload("id,nome\n1,Cliente\n", "clientes.csv", id("CA"), tokenA);
+
+        assertErro(resposta, 400);
+        assertThat(json.readTree(resposta.body()).get("codigo").asString())
+                .isEqualTo("IMPORTACAO_TIPO_DESCONHECIDO");
+        assertThat(json.readTree(resposta.body()).get("detail").asString()).contains("não é reconhecido");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM import_batches WHERE company_id = ?", Integer.class, id("CA")
+        )).isZero();
+    }
+
+    @Test
+    void esquemaInvalidoEhRejeitadoIntegralmenteSemCriarStaging() throws Exception {
+        var resposta = upload(
+                "company_id,company_name\n" + id("CA") + ",Empresa\n",
+                "employees.csv",
+                id("CA"),
+                tokenA
+        );
+
+        assertErro(resposta, 400);
+        assertThat(json.readTree(resposta.body()).get("codigo").asString())
+                .isEqualTo("IMPORTACAO_ESQUEMA_INVALIDO");
+        assertThat(json.readTree(resposta.body()).get("detail").asString())
+                .contains("versão v1", "employees.csv");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM import_batches WHERE company_id = ?", Integer.class, id("CA")
+        )).isZero();
+    }
+
+    @Test
+    void linhaInvalidaMantemArquivoNoStagingSemCargaParcialNoDestino() throws Exception {
+        var quantidadeAntes = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM employees WHERE company_id = ?", Integer.class, id("CA"));
+        var conteudo = "employee_id,company_id,department_id,job_role,seniority,hire_date,cost_center,active\n"
+                + id("E-NOVO-1") + "," + id("CA") + "," + id("DA")
+                + ",Analista,Pleno,2026-02-01,CC-2,true\n"
+                + id("E-NOVO-2") + "," + id("CA") + "," + id("DA")
+                + ",Analista,Pleno,data-invalida,CC-2,true\n";
+
+        var upload = upload(conteudo, "employees.csv", id("CA"), tokenA);
+
+        assertThat(upload.statusCode()).isEqualTo(201);
+        var lote = json.readTree(upload.body());
+        assertThat(lote.get("status").asString()).isEqualTo("COM_ERROS");
+        assertThat(lote.get("linhasValidas").asInt()).isOne();
+        assertThat(lote.get("linhasInvalidas").asInt()).isOne();
+        var linhas = json.readTree(get("/" + lote.get("id").asString() + "/preview", id("CA"), tokenA).body())
+                .get("linhas");
+        assertThat(linhas).hasSize(2);
+        assertThat(linhas.get(0).get("valida").asBoolean()).isTrue();
+        assertThat(linhas.get(0).at("/dados/employee_id").asString()).isEqualTo(id("E-NOVO-1"));
+        assertThat(linhas.get(1).get("valida").asBoolean()).isFalse();
+        assertThat(linhas.get(1).get("erro").asString()).contains("hire_date");
+        assertThat(linhas.get(1).get("dados").isNull()).isTrue();
+        assertErro(acao(lote.get("id").asString(), "confirmacao", id("CA"), tokenA), 422);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM employees WHERE company_id = ?", Integer.class, id("CA")))
+                .isEqualTo(quantidadeAntes);
+    }
+
+    @Test
     void cancelamentoNaoPersisteCargaFinal() throws Exception {
         var loteId = json.readTree(upload(csv(id("U2"), id("CA")), id("CA"), tokenA).body())
                 .get("id").asString();
@@ -241,9 +329,14 @@ class ImportacaoEndpointTests {
     }
 
     private HttpResponse<String> upload(String csv, String empresaId, String token) throws Exception {
+        return upload(csv, "ai_usage_logs.csv", empresaId, token);
+    }
+
+    private HttpResponse<String> upload(String csv, String nomeArquivo, String empresaId, String token)
+            throws Exception {
         var limite = "----qsoft" + UUID.randomUUID();
         var corpo = "--" + limite + "\r\n"
-                + "Content-Disposition: form-data; name=\"arquivo\"; filename=\"ai_usage_logs.csv\"\r\n"
+                + "Content-Disposition: form-data; name=\"arquivo\"; filename=\"" + nomeArquivo + "\"\r\n"
                 + "Content-Type: text/csv\r\n\r\n" + csv + "\r\n--" + limite + "--\r\n";
         var request = request("?empresaId=" + codificar(empresaId), token)
                 .header("Content-Type", "multipart/form-data; boundary=" + limite)
