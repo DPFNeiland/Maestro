@@ -436,13 +436,14 @@ Base local: `http://127.0.0.1:8080`. As operações passam pela camada de servi�
 
 O fluxo vertical de importação CSV está disponível em `/api/v1/importacoes`. O upload
 cria um lote de staging rastreável; preview, confirmação, cancelamento, resultado e
-histórico respeitam o tenant do JWT. O contrato OpenAPI completo está em
+histórico respeitam o tenant do JWT. Reenvios idênticos geram uma tentativa com status
+`DUPLICADO`, sem repetir as linhas ou a carga final. Arquivos corrigidos podem informar
+`loteAnteriorId` e recebem uma nova `versaoProcessamento`. O contrato OpenAPI completo está em
 [`docs/api/importacoes.openapi.yaml`](docs/api/importacoes.openapi.yaml).
 
-Esta entrega é a primeira fatia vertical da ingestão extensível e processa
-`ai_usage_logs.csv`. Os outros 16 arquivos previstos no escopo do produto exigem adapters
-de formato próprios em incrementos posteriores; eles devem reutilizar o mesmo ciclo de
-staging e não estão sendo declarados como concluídos por esta entrega.
+O staging reconhece e valida os 17 tipos de CSV previstos no MVP. A confirmação com
+persistência final está implementada para `ai_usage_logs.csv`; os outros 16 tipos ficam
+disponíveis para as etapas de persistência específicas de incrementos posteriores.
 
 A listagem exige empresa e período de até **31 dias**, inclui o início e exclui o fim. A página começa em `0`; o tamanho padrão é `20`, com máximo de `100` registros. Uma consulta sem resultados retorna uma página vazia com `200`, não `404`.
 
