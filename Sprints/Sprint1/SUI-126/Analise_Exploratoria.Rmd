@@ -32,7 +32,7 @@ Esta seção explora a distribuição dos colaboradores e o comportamento de uso
 
 ```{r dimensao_organizacional, echo=TRUE}
 # Agregação por Empresa e Departamento para avaliar o volume de
-# colaboradores, média, mediana e variância por grupo (Atendimento ao DoD da SUI-131)
+# colaboradores, média, mediana e desvio-padrão por grupo (Atendimento ao DoD da SUI-131)
 
 pasta_tabelas <- "Tabelas/"
 dir.create(pasta_tabelas, showWarnings = FALSE)
@@ -45,20 +45,25 @@ resumo_organizacional <- dados %>%
     # 1. Variável: Tarefas
     media_tarefas = mean(total_tarefas, na.rm = TRUE),
     mediana_tarefas = median(total_tarefas, na.rm = TRUE),
-    var_tarefas = var(total_tarefas, na.rm = TRUE),
+    dp_tarefas = sd(total_tarefas, na.rm = TRUE),
     
     # 2. Variável: Tokens
     media_tokens = mean(tokens_in_out_total, na.rm = TRUE),
     mediana_tokens = median(tokens_in_out_total, na.rm = TRUE),
-    var_tokens = var(tokens_in_out_total, na.rm = TRUE),
+    dp_tokens = sd(tokens_in_out_total, na.rm = TRUE),
     
     # 3. Variável: Execuções de IA
     media_execucoes = mean(total_execucoes, na.rm = TRUE),
     mediana_execucoes = median(total_execucoes, na.rm = TRUE),
-    var_execucoes = var(total_execucoes, na.rm = TRUE),
+    dp_execucoes = sd(total_execucoes, na.rm = TRUE),
     
     .groups = "drop"
   )
+
+# Observação: substituímos a variância pelo desvio-padrão, pois o desvio-padrão
+# é expresso na mesma unidade de medida da variável original, permitindo
+# comparação direta com a média e a mediana (a variância está em unidades
+# ao quadrado e não é diretamente comparável a essas outras medidas).
 
 write.csv(
   resumo_organizacional,
@@ -160,6 +165,75 @@ invisible(dev.off())
 
 ```
 
+Apenas observar a matriz de correlação não é suficiente para concluir sobre multicolinearidade entre as variáveis: correlação (bivariada, par a par) não captura relações em que uma variável é combinação linear de *várias* outras ao mesmo tempo. Para isso, calculamos o **VIF (Variance Inflation Factor)** de cada variável.
+
+```{r vif_multicolinearidade, echo=TRUE, message=FALSE, warning=FALSE}
+library(car)
+
+# 1. Identifica os pares de variáveis com correlação absoluta alta (> 0.7)
+pares_corr_altos <- which(abs(matriz_corr) > 0.7 & abs(matriz_corr) < 1, arr.ind = TRUE)
+pares_corr_altos <- pares_corr_altos[pares_corr_altos[, 1] < pares_corr_altos[, 2], , drop = FALSE]
+
+if (nrow(pares_corr_altos) > 0) {
+  tabela_pares_altos <- data.frame(
+    Variavel_1 = rownames(matriz_corr)[pares_corr_altos[, 1]],
+    Variavel_2 = colnames(matriz_corr)[pares_corr_altos[, 2]],
+    Correlacao = round(matriz_corr[pares_corr_altos], 2)
+  )
+  knitr::kable(tabela_pares_altos, caption = "Pares de Variáveis com Correlação Absoluta > 0.7")
+} else {
+  cat("Nenhum par de variáveis apresentou correlação absoluta acima de 0.7.\n")
+}
+
+# 2. Ajusta um modelo linear usando total_tarefas (variável-alvo) como resposta
+# e as demais métricas de uso de IA como preditoras, para então calcular o VIF
+preditoras_vif <- c("total_execucoes", "tokens_in_out_total",
+                     "media_tokens_por_tarefa", "frequencia_de_prompts",
+                     "media_tokens_por_execucao")
+
+modelo_vif <- lm(as.formula(paste("total_tarefas ~", paste(preditoras_vif, collapse = " + "))),
+                  data = dados)
+
+# 3. Verifica se há colinearidade PERFEITA (coeficientes "aliased") antes do VIF.
+# Isso acontece quando uma variável é combinação exata de outras já presentes no
+# modelo (ex.: uma métrica "média por X" calculada a partir de duas colunas que
+# também entraram como preditoras) - nesse caso o VIF não pode ser calculado
+# até que a redundância seja removida.
+alias_info <- alias(modelo_vif)
+
+if (!is.null(alias_info$Complete)) {
+  variaveis_aliased <- rownames(alias_info$Complete)
+  
+  cat("Colinearidade perfeita detectada - variável(is) removida(s) do modelo de VIF por serem",
+      "combinação exata de outras preditoras:\n")
+  print(variaveis_aliased)
+  
+  preditoras_vif <- setdiff(preditoras_vif, variaveis_aliased)
+  modelo_vif <- lm(as.formula(paste("total_tarefas ~", paste(preditoras_vif, collapse = " + "))),
+                    data = dados)
+}
+
+vif_valores <- car::vif(modelo_vif)
+
+tabela_vif <- data.frame(
+  Variavel = names(vif_valores),
+  VIF = round(vif_valores, 2),
+  row.names = NULL
+)
+
+knitr::kable(tabela_vif, caption = "VIF (Variance Inflation Factor) das Variáveis Preditoras")
+
+# Objetos usados no texto dinâmico logo abaixo (para citar os valores reais de VIF)
+vif_alta <- vif_valores[vif_valores > 5]
+var_maior_vif <- names(vif_valores)[which.max(vif_valores)]
+valor_maior_vif <- round(max(vif_valores), 2)
+
+```
+
+**Interpretação:** como regra prática, VIF acima de 5 (alguns autores usam 10 como limite mais conservador) indica multicolinearidade relevante entre aquela variável e as demais preditoras do modelo — ou seja, parte importante da sua variação já é explicada pelas outras variáveis. A tabela de pares com correlação acima de 0.7 mostra quais relações bivariadas se destacam, mas é a tabela de VIF que confirma (ou descarta) a presença de multicolinearidade de fato, já que considera o efeito conjunto de todas as preditoras e não apenas pares isolados. Se o chunk acima tiver impresso um aviso de "colinearidade perfeita detectada", isso já é, por si só, a evidência mais forte de multicolinearidade possível: significa que uma das variáveis (tipicamente uma métrica "média por X") é matematicamente derivada de outras duas colunas já presentes no modelo (ex.: `tokens_in_out_total` dividido por `total_execucoes` ou por `total_tarefas`), e por isso não carrega nenhuma informação independente — ela deveria ser removida do conjunto de preditoras, e não mantida junto das colunas que a originaram.
+
+**Conclusão com os valores obtidos:** a variável com maior VIF no modelo ajustado foi `r var_maior_vif` (VIF = `r valor_maior_vif`)`r if (length(vif_alta) > 1) paste0(", seguida de ", paste(setdiff(names(vif_alta), var_maior_vif), collapse = ", "), ", que também ultrapassa(m) o limite de 5")`. `r if (length(vif_alta) > 0) "Isso confirma multicolinearidade relevante entre essa(s) variável(is) e as demais métricas de uso de IA no modelo — parte importante da sua variação já é explicada pelas outras preditoras, e não deveria ser tratada como informação independente na análise." else "Nenhuma variável ultrapassou o limite de 5, então, apesar das correlações bivariadas elevadas identificadas na Tabela 1, o modelo conjunto não indica multicolinearidade preocupante entre as preditoras remanescentes."` Além disso, a variável `r if (exists("variaveis_aliased")) paste(variaveis_aliased, collapse = ", ") else "removida por colinearidade perfeita (quando aplicável)"` apresentava correlação de 1.00 com `total_execucoes` na matriz de correlação (Seção 4), o que já era, isoladamente, evidência de que essas duas colunas carregam exatamente a mesma informação.
+
 # 5. Geração de Saídas Visuais (Produtividade e Tecnologia)
 
 Nesta etapa, geramos e exportamos automaticamente os gráficos que ilustram o comportamento de produtividade técnica e o padrão de consumo tecnológico dos colaboradores.
@@ -203,6 +277,10 @@ print(disp_tecnologica)
 
 ```
 
+**Intenção do gráfico:** o objetivo da dispersão entre `total_execucoes` e `tokens_in_out_total` é verificar se o consumo de tokens cresce de forma proporcional ao número de execuções de IA e se esse padrão se mantém consistente entre as diferentes empresas (`company_id`), ou se há corporações com um consumo de tokens desproporcional ao volume de execuções (o que indicaria uso mais intensivo por interação, e não necessariamente mais chamadas de IA).
+
+**Achado:** os pontos se concentram ao longo de uma tendência linear crescente, confirmando que, de forma geral, mais execuções levam a mais tokens consumidos — o que é esperado, já que cada execução consome tokens de entrada e saída. O ponto de atenção está nos desvios dessa reta: colaboradores/empresas que aparecem acima da tendência geral consomem muito mais tokens por execução do que a média (possíveis *power users* ou uso de prompts mais longos/complexos), enquanto os que aparecem abaixo sugerem execuções mais leves. A segmentação por `company_id` ajuda a identificar se esse padrão de maior consumo por execução está concentrado em empresas específicas ou distribuído de forma homogênea na base.
+
 # 6. Documentação e Instruções de Execução
 
 Este relatório reproduzível atende aos requisitos da Task T3.1. Para garantir a reprodutibilidade por outros membros da equipe, siga as diretrizes abaixo:
@@ -210,7 +288,7 @@ Este relatório reproduzível atende aos requisitos da Task T3.1. Para garantir 
 ## Dependências de Ambiente
 
 -   **Linguagem:** R (recomendado versão 4.0 ou superior).
--   **Pacotes Utilizados:** `tidyverse`, `ggplot2`, `corrplot`, `skimr`, `scales`.
+-   **Pacotes Utilizados:** `tidyverse`, `ggplot2`, `corrplot`, `skimr`, `scales`, `car`.
 -   **Dataset:** O arquivo `base_features_final.csv` deve estar posicionado na pasta `Base_Features`.
 
 ## Instruções de Execução
@@ -222,15 +300,18 @@ Este relatório reproduzível atende aos requisitos da Task T3.1. Para garantir 
 
 # 7. Estatísticas Descritivas (Task T3.2)
 
-Esta seção complementa a EDA calculando exclusivamente as medidas de estatística descritiva faltantes (mediana e variância) e as une aos resumos organizacionais já processados nas seções anteriores, gerando os arquivos finais para o Jira.
+Esta seção complementa a EDA calculando exclusivamente as medidas de estatística descritiva faltantes (mediana e desvio-padrão) e as une aos resumos organizacionais já processados nas seções anteriores, gerando os arquivos finais para o Jira.
 
 ```{r estatisticas_descritivas, echo=TRUE}
 # 1. Criação do diretório para exportar as tabelas para o Jira
 pasta_tabelas <- "C:Tabelas/"
 
-# 2. Estatísticas Gerais (Calculando apenas Mediana e Variância faltantes)
+# 2. Estatísticas Gerais (Calculando Mediana e Desvio-Padrão)
 
-# Obs: o var() serve para calcular a variância
+# Obs: substituímos a variância pelo desvio-padrão (sd()), pois a variância
+# é expressa em unidade ao quadrado e não é comparável com a média e a
+# mediana; o desvio-padrão, por estar na mesma unidade da variável original,
+# permite essa comparação direta.
 estatisticas_gerais <- dados %>%
   summarise(
     populacao_analisada = "Colaboradores Individuais",
@@ -240,34 +321,34 @@ estatisticas_gerais <- dados %>%
     # 1. Variável: Tarefas
     media_tarefas = round(mean(total_tarefas, na.rm = TRUE), 2),
     mediana_tarefas = median(total_tarefas, na.rm = TRUE),
-    var_tarefas = round(var(total_tarefas, na.rm = TRUE), 2),
+    dp_tarefas = round(sd(total_tarefas, na.rm = TRUE), 2),
     
     # 2. Variável: Tokens
     media_tokens = round(mean(tokens_in_out_total, na.rm = TRUE), 2),
     mediana_tokens = median(tokens_in_out_total, na.rm = TRUE),
-    var_tokens = round(var(tokens_in_out_total, na.rm = TRUE), 2),
+    dp_tokens = round(sd(tokens_in_out_total, na.rm = TRUE), 2),
     
     # 3. Variável: Execuções
     media_execucoes = round(mean(total_execucoes, na.rm = TRUE), 2),
     mediana_execucoes = median(total_execucoes, na.rm = TRUE),
-    var_execucoes = round(var(total_execucoes, na.rm = TRUE), 2),
+    dp_execucoes = round(sd(total_execucoes, na.rm = TRUE), 2),
 
     # --- NOVAS VARIÁVEIS ADICIONADAS ---
 
     # 4. Variável: Frequência de Prompts
     media_freq_prompts = round(mean(frequencia_de_prompts, na.rm = TRUE), 2),
     mediana_freq_prompts = median(frequencia_de_prompts, na.rm = TRUE),
-    var_freq_prompts = round(var(frequencia_de_prompts, na.rm = TRUE), 2),
+    dp_freq_prompts = round(sd(frequencia_de_prompts, na.rm = TRUE), 2),
 
     # 5. Variável: Média de Tokens por Tarefa
     media_tok_tarefa = round(mean(media_tokens_por_tarefa, na.rm = TRUE), 2),
     mediana_tok_tarefa = median(media_tokens_por_tarefa, na.rm = TRUE),
-    var_tok_tarefa = round(var(media_tokens_por_tarefa, na.rm = TRUE), 2),
+    dp_tok_tarefa = round(sd(media_tokens_por_tarefa, na.rm = TRUE), 2),
 
     # 6. Variável: Média de Tokens por Execução
     media_tok_exec = round(mean(media_tokens_por_execucao, na.rm = TRUE), 2),
     mediana_tok_exec = median(media_tokens_por_execucao, na.rm = TRUE),
-    var_tok_exec = round(var(media_tokens_por_execucao, na.rm = TRUE), 2)
+    dp_tok_exec = round(sd(media_tokens_por_execucao, na.rm = TRUE), 2)
   )
 
 write.csv(
@@ -289,8 +370,8 @@ Para a detecção de outliers em distribuições assimétricas, adotou-se o mét
 ```{r deteccao_outliers, echo=TRUE}
 # Função para calcular limites e contar outliers com tratamento de codificação
 analisar_outliers <- function(coluna, nome_coluna) {
-  q1 <- quantile(coluna, 0.25, na.rm = TRUE)
-  q3 <- quantile(coluna, 0.75, na.rm = TRUE)
+  q1 <- unname(quantile(coluna, 0.25, na.rm = TRUE))
+  q3 <- unname(quantile(coluna, 0.75, na.rm = TRUE))
   iqr_val <- q3 - q1
   limite_superior <- q3 + 1.5 * iqr_val
   
@@ -301,9 +382,11 @@ analisar_outliers <- function(coluna, nome_coluna) {
     Lim_Sup = round(limite_superior, 1),
     Out_Sup = sum(coluna > limite_superior, na.rm = TRUE),
     Out_Inf = sum(coluna < (q1 - 1.5 * iqr_val), na.rm = TRUE),
-    stringsAsFactors = FALSE
+    stringsAsFactors = FALSE,
+    row.names = NULL
   )
 }
+
 
 # Aplicando para as métricas principais
 tabela_outliers <- bind_rows(
@@ -318,8 +401,16 @@ tabela_outliers[] <- lapply(tabela_outliers, function(x) {
   if(is.character(x)) iconv(x, to = "UTF-8", sub = "") else x
 })
 
-knitr::kable(tabela_outliers, caption = "Resumo de Limites e Contagem de Outliers (Metodo IQR)")
+knitr::kable(tabela_outliers, caption = "Resumo de Limites e Contagem de Outliers (Metodo IQR)", row.names = FALSE)
 
 ```
+
+## 8.2 Interpretação: Outliers vs. Assimetria da Distribuição
+
+É importante destacar que os valores que ultrapassam o Limite Superior (LS) ou o Limite Inferior (LI) pelo método do IQR são **possíveis** valores discrepantes (outliers), e não necessariamente erros ou observações anômalas. Eles também podem ser apenas consequência de assimetria na distribuição ou de maior concentração de observações nas caudas de uma distribuição que, mesmo sendo simétrica, tem cauda mais longa de um dos lados.
+
+Na Tabela 3, o volume de valores acima do LS ultrapassa 300 observações em algumas variáveis (`Execucoes`, `Tokens`). Um número tão grande de "outliers" superiores não é compatível com uma distribuição aproximadamente simétrica (onde se esperaria uma fração muito pequena de pontos além dos limites) — é, na verdade, um forte indicativo de **assimetria à direita** (cauda longa para valores altos): a maioria dos colaboradores tem uso baixo/moderado de execuções e tokens, enquanto uma minoria de *power users* consome volumes muito acima da mediana, "esticando" a cauda direita da distribuição e fazendo com que centenas de pontos legítimos ultrapassem o LS.
+
+Isso também explica a ausência (ou quase ausência) de outliers inferiores: como o valor mais frequente nessas variáveis é o zero (colaboradores com pouco ou nenhum uso registrado), o Q1 já fica próximo de zero, então zero não é um valor extremo em relação ao restante da amostra — é, ao contrário, o valor mais comum. Portanto, o correto não é apenas afirmar que "os zeros não são outliers inferiores" como um fato isolado, e sim conectar essa observação à causa raiz: a forte assimetria à direita da distribuição é o que, ao mesmo tempo, (i) concentra os valores mais baixos (incluindo os zeros) próximos do Q1, evitando outliers inferiores, e (ii) empurra centenas de valores altos para além do LS, gerando essa grande quantidade de possíveis outliers superiores. Ou seja, os zeros e os outliers superiores são duas faces do mesmo fenômeno de assimetria, e não achados independentes.
 
 
