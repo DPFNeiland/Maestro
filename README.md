@@ -495,7 +495,7 @@ Um histórico privado e opcional para reutilização de conversas pelo próprio 
 
 | Integrante | Responsabilidades no projeto |
 | --- | --- |
-| Kayla Santos Abreu | Product Owner e Analista de Dados |
+| Gustavo Santos Abreu | Product Owner e Analista de Dados |
 | Rodrigo Naohan Rodrigues Neiland | Scrum Master e Tech Lead |
 | Betina Volpi Nazário | UX/UI |
 | Ícaro Dias Marculino | Implementador e Tester |
