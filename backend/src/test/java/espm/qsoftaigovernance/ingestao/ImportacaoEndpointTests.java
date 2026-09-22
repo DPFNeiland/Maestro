@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:qsoft_importacao_http;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
-        "server.address=127.0.0.1"
+        "server.address=127.0.0.1",
+        "server.tomcat.max-swallow-size=8MB"
 })
 @ActiveProfiles("test")
 class ImportacaoEndpointTests {
