@@ -404,7 +404,8 @@ class PostgreSqlSchemaIT {
                         INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash,
                                                 access_role, active)
                         VALUES (?, ?, ?, 'hash-teste', 'TENANT_USER', TRUE)
-                        """, "LEG-U-" + sufixo, "LEG-C-" + sufixo, "leg-" + sufixo + "@example.com");
+                        """, "LEG-U-" + sufixo, "LEG-C-" + sufixo,
+                        "leg-" + sufixo.toLowerCase(Locale.ROOT) + "@example.com");
             }
             jdbc.update("""
                     INSERT INTO import_batches (batch_id, company_id, created_by_user_id,
@@ -499,7 +500,8 @@ class PostgreSqlSchemaIT {
                             INSERT INTO auth_users (user_id, company_id, email_normalized, password_hash,
                                                     access_role, active)
                             VALUES (?, ?, ?, 'hash-teste', 'TENANT_USER', TRUE)
-                            """, "LEG-U-" + sufixo, "LEG-C-" + sufixo, "leg-v19-" + sufixo + "@example.com");
+                            """, "LEG-U-" + sufixo, "LEG-C-" + sufixo,
+                            "leg-v19-" + sufixo.toLowerCase(Locale.ROOT) + "@example.com");
                 }
                 jdbc.update("""
                         INSERT INTO import_batches (batch_id, company_id, created_by_user_id,
