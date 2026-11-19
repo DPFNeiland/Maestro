@@ -44,6 +44,8 @@ describe('ManagerDashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Segurança e utilidade' })).toBeInTheDocument();
     expect(screen.getByText('O departamento Dados e Analytics em perspectiva')).toBeInTheDocument();
     expect(screen.getByText(/Os indicadores abaixo representam o departamento/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /O que os sinais de seu departamento pedem agora/ })).toBeInTheDocument();
+    expect(screen.getByText(/chamadas agregadas do departamento/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Indicadores da equipe' })).toHaveTextContent('Tokens estimados');
     expect(dashboards.getManagerDashboard).toHaveBeenCalledWith({ period: 'QUARTERLY', referenceMonth: useManagerFilters.getState().referenceMonth }, expect.any(AbortSignal));
     expect(screen.queryByLabelText('Departamento')).not.toBeInTheDocument();

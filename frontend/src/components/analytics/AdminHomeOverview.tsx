@@ -6,6 +6,9 @@ import { getAdminDashboard, type DashboardData, type DashboardPeriod } from '../
 import { getCompanyAdminRanking, type DepartmentRanking } from '../../services/ranking';
 import { rankingDisplayScore } from './rankingDisplayScore';
 import { dashboardPeriodFor, useAnalysisFilters } from '../../store/analysisFilters';
+import { DecisionMicrolearningPanel, type DecisionSourcesStatus } from './DecisionMicrolearningPanel';
+import { listAlerts, type FinOpsAlert } from '../../services/alerts';
+import { getRecurrenceOpportunities, type RecurrenceList } from '../../services/recurrenceOpportunities';
 
 const indicators = [
   { id: 'MET-02', title: 'Adoção de IA', icon: UsersRound, note: 'Colaboradores ativos com uso no período' },
@@ -30,7 +33,26 @@ export function AdminHomeOverview() {
   const [rankingError, setRankingError] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [criteriaOpen, setCriteriaOpen] = useState(false);
+  const [budgetAlert, setBudgetAlert] = useState<FinOpsAlert | null>(null);
+  const [recurrence, setRecurrence] = useState<RecurrenceList | null>(null);
+  const [sourcesStatus, setSourcesStatus] = useState<DecisionSourcesStatus>({ budget: 'loading', recurrence: 'loading' });
   const failure = error ? dashboardFailure(error) : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setBudgetAlert(null); setRecurrence(null); setSourcesStatus({ budget: 'loading', recurrence: 'loading' });
+    listAlerts({ status: 'ATIVO', categorias: ['ORCAMENTO'], periodoInicio: referenceMonth, periodoFim: referenceMonth, tamanho: 100 }, controller.signal)
+      .then((page) => {
+        if (!controller.signal.aborted) {
+          setBudgetAlert(page.itens.find(({ severidade }) => severidade === 'CRITICO') ?? page.itens[0] ?? null);
+          setSourcesStatus((current) => ({ ...current, budget: 'ready' }));
+        }
+      }).catch(() => { if (!controller.signal.aborted) { setBudgetAlert(null); setSourcesStatus((current) => ({ ...current, budget: 'error' })); } });
+    getRecurrenceOpportunities(referenceMonth, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) { setRecurrence(result); setSourcesStatus((current) => ({ ...current, recurrence: 'ready' })); } })
+      .catch(() => { if (!controller.signal.aborted) { setRecurrence(null); setSourcesStatus((current) => ({ ...current, recurrence: 'error' })); } });
+    return () => controller.abort();
+  }, [referenceMonth]);
 
   useEffect(() => {
     if (!departmentId) return;
@@ -49,6 +71,8 @@ export function AdminHomeOverview() {
     <div className="mt-6 grid min-h-40 grid-cols-[76px_1fr] items-center gap-4 rounded-2xl bg-[#dce9bd] p-5 text-maestro-navy sm:grid-cols-[112px_1fr] sm:p-6"><img src="/maestro-mascote.png" alt="" aria-hidden="true" className="h-24 w-[76px] object-contain sm:h-28 sm:w-28"/><div><p className="text-[11px] font-semibold uppercase tracking-widest text-maestro-teal">Ponto de atenção</p><h2 className="mt-2 font-poppins text-xl font-semibold tracking-tight">Acompanhe os sinais da empresa.</h2><p className="mt-1 text-sm text-maestro-navy/75">Explore os indicadores e as oportunidades observadas no período escolhido.</p><Link className="mt-4 inline-flex items-center gap-2 rounded-lg bg-maestro-navy px-4 py-2.5 text-xs font-semibold text-white" to="/admin/oportunidades-processos">Ver oportunidades <ArrowRight size={15}/></Link></div></div>
 
     <h2 className="mt-8 font-poppins text-sm font-semibold text-maestro-navy">A empresa em três números</h2><div className="mt-3 rounded-2xl bg-maestro-navy p-5 text-white sm:p-6">{loading ? <p role="status">Carregando indicadores…</p> : failure ? <div role="alert"><p>{failure.message}</p>{failure.retry && <button type="button" onClick={() => void retry()} className="mt-2 underline">Tentar novamente</button>}</div> : dashboard ? <><p className="text-xs text-emerald-100">{dashboard.currentPeriod.label} · empresa inteira</p>{noUsage ? <p role="status" className="mt-5 text-lg">Sem registros de uso neste período. Escolha outro mês para analisar.</p> : <div className="mt-5 grid gap-6 md:grid-cols-3">{indicators.map((item) => <article key={item.id} data-metric-id={item.id} className="border-b border-white/20 pb-4 last:border-0 last:pb-0 md:border-b-0 md:border-r md:pb-0 md:pr-5 md:last:border-r-0"><h3 className="flex items-center gap-2 text-xs text-emerald-100"><item.icon size={17} className="shrink-0 text-maestro-yellow" aria-hidden="true" />{item.title}</h3><p className="mt-1 font-poppins text-4xl font-semibold tracking-tight">{value(item.id === 'MET-07' ? (companyQuery.dashboard ?? dashboard) : dashboard, item.id)}</p><p className="mt-2 text-xs leading-5 text-emerald-100/80">{item.note}</p></article>)}</div>}</> : null}</div>
+
+    {companyQuery.dashboard && <DecisionMicrolearningPanel data={companyQuery.dashboard} audience="ADMIN" sources={{ budgetAlert, recurrence }} sourcesStatus={sourcesStatus} />}
 
     <div className="mt-8 flex items-center justify-between"><h2 className="font-poppins text-sm font-semibold text-maestro-navy">Um olhar para as pessoas</h2><span className="text-[11px] uppercase tracking-widest text-slate-500">Dentro de cada área</span></div><section aria-labelledby="home-ranking" className="mt-3 rounded-2xl bg-white p-5 sm:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><h3 id="home-ranking" className="font-poppins text-lg font-semibold text-maestro-navy">Ranking de colaboradores</h3><p className="mt-1 text-xs text-slate-500">Mesma área, mesmo período, mesmos critérios.</p></div></div><div className="mt-6 flex justify-between border-b border-slate-100 pb-2 text-[11px] uppercase tracking-wider text-slate-400"><span>Colaborador</span><span>Índice relativo · 0 a 100</span></div>
       {rankingError ? <p role="alert" className="py-5 text-sm text-rose-700">Não foi possível carregar o ranking.</p> : !departmentId ? <p className="py-5 text-sm text-slate-500">Selecione uma área para ver o ranking.</p> : !ranking ? <p role="status" className="py-5 text-sm text-slate-500">Carregando ranking…</p> : top.length ? <ol>{(expanded ? top : top.slice(0, 3)).map((person) => <li key={person.funcionarioId} className="flex items-center gap-3 border-b border-slate-100 py-3"><span className="w-6 text-lg text-slate-400">{String(person.posicao).padStart(2, '0')}</span><span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold text-maestro-teal">{(person.nome ?? person.funcionarioId).split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span className="min-w-0 flex-1 truncate text-sm text-maestro-navy">{person.nome ?? person.funcionarioId}</span><strong className="font-poppins text-sm tabular-nums text-maestro-navy">{rankingDisplayScore(ranking, person.pontuacaoFinal) ?? '—'}</strong></li>)}</ol> : <p className="py-5 text-sm text-slate-500">Sem colaboradores elegíveis neste período.</p>}
